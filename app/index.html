@@ -395,6 +395,8 @@ body.typing .sticky-actions { bottom: 8px; }
 .empty { text-align: center; padding: 30px 18px; justify-items: center; gap: 8px; }
 .empty svg { width: 44px; height: 44px; color: var(--ink-2); }
 .empty .btn { margin-top: 6px; }
+.example-links { color: var(--ink-2); }
+.example-links a { color: var(--accent); font-weight: 600; display: inline-block; padding: 10px 4px; }
 /* ---- About, citation, update bar, what's new ---- */
 .about { gap: 14px; }
 .about-head { display: flex; gap: 14px; align-items: center; }
@@ -1177,13 +1179,17 @@ body:has(#splash) .welcome-leaf path { animation-play-state: paused; }
 
     <div class="card">
       <h3>Plot list</h3>
-      <p class="small muted" style="margin:0">Load your field book as a CSV with a plot column, and optionally genotype, rep and trial. Plot IDs then autocomplete, genotype and rep fill in by themselves, and Records shows which plots are still to do.</p>
+      <p class="small muted" style="margin:0">Load your field book (Excel or CSV) with a <b>Plot_ID</b> column and, if you like, <b>Genotype</b>, <b>Rep</b>, <b>Trial</b>, <b>Rater</b> and <b>Notes</b>. Plot IDs then autocomplete, the rest fills in by itself, and Records shows which plots are still to do. Scores are not part of the list: they are recorded as you rate.</p>
       <div class="small" id="plotListInfo"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <label class="btn btn-soft" for="plotFile">Load plot list (CSV)</label>
+        <label class="btn btn-soft" for="plotFile">Load plot list</label>
         <button class="btn btn-ghost" type="button" id="clearPlots" hidden>Remove list</button>
       </div>
-      <input id="plotFile" type="file" accept=".csv,text/csv,text/plain" hidden>
+      <div class="example-links small">Example sheet to start from:
+        <a href="examples/BLS_plot_list_example.xlsx" download>Excel</a> ·
+        <a href="examples/BLS_plot_list_example.csv" download>CSV</a>
+      </div>
+      <input id="plotFile" type="file" accept=".csv,.xlsx,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
     </div>
 
     <div class="card">

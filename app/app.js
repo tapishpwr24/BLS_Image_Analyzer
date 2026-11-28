@@ -9,7 +9,7 @@
 
   var MAX_ANALYSIS_SIDE = 2048; // matches the example images (about 2048 px tall)
   var MAX_STORED_SIDE = 1600;   // photos kept on the phone and uploaded
-  var APP_VERSION = "1.4.0";
+  var APP_VERSION = "1.4.1";
   // Anonymous device count (the developer's counter, connectors/usage/Usage.gs).
   // Empty = nothing is sent. See privacy.html for exactly what is counted.
   var USAGE_URL = "https://script.google.com/macros/s/AKfycbzUnQ7eC_t816pBN90tBbGwrWDVfAyqYfQKaQmKhj63SFir5pnCnEuJ6Q7j5VnPJVGl3g/exec";
@@ -2731,31 +2731,72 @@
     return rows;
   }
 
-  function readPlotList(text) {
-    var rows = parseCsv(text);
+  // Columns: plot (required), genotype, rep, trial, rater (who rates the plot), notes.
+  // Score columns, if present, are ignored: scores come from rating in the app.
+  function readPlotList(rows) {
     if (!rows.length) throw new Error("The file is empty.");
-    var head = rows[0].map(function (h) { return h.trim().toLowerCase(); });
+    var head = rows[0].map(function (h) { return String(h).trim().toLowerCase(); });
     var find = function (re) { for (var i = 0; i < head.length; i++) if (re.test(head[i])) return i; return -1; };
     var iPlot = find(/plot|sample|^id$|^entry_?id$/);
     var hasHeader = iPlot !== -1 || head.some(function (h) { return /genotype|entry|variety|rep|trial/.test(h); });
     if (iPlot === -1) iPlot = 0;
-    var iGen = find(/genotype|entry|variety|line|cultivar|accession|pedigree|hybrid/);
+    var iGen = find(/genotype|entry|variety|^line|cultivar|accession|pedigree|hybrid/);
     var iRep = find(/^rep|replicat|block/);
     var iTrial = find(/trial|experiment|location|site/);
+    var iRater = find(/rater|assign|scorer/);
+    var iNotes = find(/note|comment|remark/);
+    var cell = function (r, i) { return i >= 0 ? String(r[i] == null ? "" : r[i]).trim() : ""; };
     var seen = {}, out = [];
     rows.slice(hasHeader ? 1 : 0).forEach(function (r) {
-      var plot = (r[iPlot] || "").trim();
+      var plot = cell(r, iPlot);
       if (!plot || seen[plot.toLowerCase()]) return;
       seen[plot.toLowerCase()] = 1;
-      out.push({
-        plot: plot,
-        genotype: iGen >= 0 && iGen !== iPlot ? (r[iGen] || "").trim() : "",
-        rep: iRep >= 0 ? (r[iRep] || "").trim() : "",
-        trial: iTrial >= 0 ? (r[iTrial] || "").trim() : ""
-      });
+      var p = { plot: plot, genotype: iGen !== iPlot ? cell(r, iGen) : "", rep: cell(r, iRep), trial: cell(r, iTrial) };
+      if (cell(r, iRater)) p.rater = cell(r, iRater);
+      if (cell(r, iNotes)) p.notes = cell(r, iNotes);
+      out.push(p);
     });
     if (!out.length) throw new Error("No plot IDs found. The file needs a column named plot.");
     return out;
+  }
+
+  // First sheet of an Excel workbook (.xlsx) as rows of text, using the bundled JSZip
+  function readXlsxRows(file) {
+    if (!window.JSZip) return Promise.reject(new Error("Excel files can't be read in this browser. Save it as CSV."));
+    var X = function (s) { return new DOMParser().parseFromString(s, "application/xml"); };
+    var txt = function (el) { return Array.prototype.map.call(el.getElementsByTagName("t"), function (t) { return t.textContent; }).join(""); };
+    return JSZip.loadAsync(file).then(function (zip) {
+      var rels = zip.file("xl/_rels/workbook.xml.rels"), wbk = zip.file("xl/workbook.xml"), ss = zip.file("xl/sharedStrings.xml");
+      if (!wbk) throw new Error("This is not an Excel workbook.");
+      return Promise.all([wbk.async("string"), rels ? rels.async("string") : "", ss ? ss.async("string") : ""]).then(function (p) {
+        var sheet = X(p[0]).getElementsByTagName("sheet")[0];
+        var rid = sheet && (sheet.getAttribute("r:id") || sheet.getAttributeNS("http://schemas.openxmlformats.org/officeDocument/2006/relationships", "id"));
+        var target = "worksheets/sheet1.xml";
+        if (p[1] && rid) Array.prototype.forEach.call(X(p[1]).getElementsByTagName("Relationship"), function (r) { if (r.getAttribute("Id") === rid) target = r.getAttribute("Target"); });
+        var path = target.charAt(0) === "/" ? target.slice(1) : "xl/" + target;
+        var strings = p[2] ? Array.prototype.map.call(X(p[2]).getElementsByTagName("si"), txt) : [];
+        var f = zip.file(path);
+        if (!f) throw new Error("The first sheet could not be found.");
+        return f.async("string").then(function (s) {
+          var rows = [];
+          Array.prototype.forEach.call(X(s).getElementsByTagName("row"), function (row) {
+            var out = [];
+            Array.prototype.forEach.call(row.getElementsByTagName("c"), function (c) {
+              var col = (c.getAttribute("r") || "").replace(/\d+/g, ""), k = 0;
+              for (var i = 0; i < col.length; i++) k = k * 26 + col.charCodeAt(i) - 64;
+              var t = c.getAttribute("t"), v = c.getElementsByTagName("v")[0], val = "";
+              if (t === "s" && v) val = strings[+v.textContent] || "";
+              else if (t === "inlineStr") val = txt(c);
+              else if (v) val = v.textContent;
+              out[(k || out.length + 1) - 1] = val;
+            });
+            for (var j = 0; j < out.length; j++) if (out[j] == null) out[j] = "";
+            if (out.some(function (x) { return String(x).trim(); })) rows.push(out);
+          });
+          return rows;
+        });
+      });
+    });
   }
 
   function plotList() { return settings.plots || []; }
@@ -2780,7 +2821,7 @@
     }).join("");
   }
 
-  var autoGenotype = "";
+  var autoGenotype = "", autoNotes = "";
   function applyPlot() {
     var hint = $("plotHint");
     var id = $("fPlot").value.trim();
@@ -2792,7 +2833,9 @@
       if (p.genotype && (!$("fGenotype").value || $("fGenotype").value === autoGenotype)) { $("fGenotype").value = p.genotype; autoGenotype = p.genotype; }
       if (p.rep && /^\d+$/.test(p.rep) && document.activeElement !== $("fRep")) $("fRep").value = p.rep;
       if (p.trial && !$("fTrial").value) { $("fTrial").value = p.trial; updateContext(); }
-      bits.push("✓ In plot list" + (p.genotype ? " · " + p.genotype : "") + (p.rep ? " · Rep " + p.rep : ""));
+      if (p.notes && (!$("fNotes").value || $("fNotes").value === autoNotes)) { $("fNotes").value = p.notes; autoNotes = p.notes; }
+      bits.push("✓ In plot list" + (p.genotype ? " · " + p.genotype : "") + (p.rep ? " · Rep " + p.rep : "") + (p.notes ? " · " + p.notes : ""));
+      if (p.rater && settings.rater && p.rater.toLowerCase() !== settings.rater.toLowerCase()) bits.push("Assigned to " + p.rater);
     } else if (id && plotList().length) {
       bits.push("Not in your plot list. Check the ID.");
     }
@@ -2815,7 +2858,8 @@
     var list = plotList();
     $("plotListInfo").innerHTML = list.length
       ? "<b>" + list.length + " plots</b> loaded from <span class=\"num\">" + esc(settings.plotFile || "CSV") + "</span>" +
-        (list.some(function (p) { return p.genotype; }) ? " · with genotypes" : "") + (list.some(function (p) { return p.rep; }) ? " · with reps" : "")
+        (list.some(function (p) { return p.genotype; }) ? " · with genotypes" : "") + (list.some(function (p) { return p.rep; }) ? " · with reps" : "") +
+        (list.some(function (p) { return p.rater; }) ? " · with raters" : "") + (list.some(function (p) { return p.notes; }) ? " · with notes" : "")
       : '<span class="muted">No plot list loaded.</span>';
     $("clearPlots").hidden = !list.length;
   }
@@ -2824,8 +2868,10 @@
     var f = ev.target.files && ev.target.files[0];
     ev.target.value = "";
     if (!f) return;
-    f.text().then(function (text) {
-      var list = readPlotList(text);
+    var isXlsx = /\.xlsx$/i.test(f.name || "") || /spreadsheetml/.test(f.type || "");
+    if (/\.xls$/i.test(f.name || "")) { toast("Old .xls files can't be read. Save it as .xlsx or CSV."); return; }
+    (isXlsx ? readXlsxRows(f) : f.text().then(parseCsv)).then(function (rows) {
+      var list = readPlotList(rows);
       settings.plots = list; settings.plotFile = f.name;
       Settings.save(settings);
       fillPlotOptions(); renderPlotSettings(); applyPlot();
@@ -3244,6 +3290,9 @@
   var APP_DOI = "";   // Zenodo DOI once the first release is archived, e.g. "10.5281/zenodo.1234567"
   var REPO_URL = "https://github.com/tapishpwr24/BLS_Image_Analyzer";
   var CHANGES = [
+    { v: "1.4.1", date: "28 Nov 2026", items: [
+      "Example plot sheet (Excel or CSV) to start from: Settings → Plot list",
+      "Plot lists can be loaded straight from Excel (.xlsx), and can include who rates each plot and plot notes"] },
     { v: "1.4.0", date: "28 Nov 2026", items: [
       "Opens more photo types: JPEG, PNG, WebP, TIFF (scanners and lab cameras), BMP and GIF, and iPhone HEIC photos where the phone can open them",
       "Cleaner look: a slim install bar, progress while a leaf is scored, smoother screens",

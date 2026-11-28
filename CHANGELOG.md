@@ -2,6 +2,11 @@
 
 BLS Leaf Scorer (the app in `app/`). Versions follow `major.minor.patch`; the version is shown in the app under Settings → About.
 
+## 1.4.1 — 28 November 2026
+- Example plot sheet to start from, in Settings → Plot list: Excel (Plot list, How to use, Example results sheets) or CSV. Made by `tools/make_plot_list_example.py`.
+- Plot lists load straight from Excel (.xlsx) as well as CSV.
+- Plot lists can include **Rater** (shown as "Assigned to …" when someone else picks that plot) and **Notes** (filled into the record's notes, never over notes typed by the rater).
+
 ## 1.4.0 — 28 November 2026
 - Opens more photo formats: JPEG, PNG, WebP, TIFF (own reader: strips or tiles; none, LZW, Deflate or PackBits; 8 or 16 bit; grey, RGB or RGBA), BMP, GIF, and HEIC where the device can open it, with a clear message where it cannot. Photo sets skip files that are not photos.
 - Photos already cropped to one leaf (a long strip that is nearly all leaf) are scored whole, as in the R pipeline. Before, the AI leaf finder could pick out a single lesion in them. Same rule added to the Python analyzer's auto mode.

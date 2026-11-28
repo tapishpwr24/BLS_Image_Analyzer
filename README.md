@@ -92,6 +92,7 @@ A free web app (installable like a phone app, works offline) for Android, iPhone
 - **Scores the leaf** as healthy, chlorotic and necrotic tissue; the diseased share sets the 1–9 score and the disease-response category.
 - **Opens common photo formats**: JPEG, PNG, WebP, TIFF (strips or tiles; none, LZW, Deflate or PackBits; 8 or 16 bit), BMP, GIF, and iPhone HEIC where the device can open it.
 - **Rater studies**: photo sets in random order, hidden repeats to measure each rater's consistency, resume an interrupted set, timing per rating.
+- **Plot lists**: load your field book (Excel or CSV: Plot_ID, Genotype, Rep, Trial, Rater, Notes) so plot IDs autocomplete and the rest fills in. Start from the example sheet: [Excel](app/examples/BLS_plot_list_example.xlsx) · [CSV](app/examples/BLS_plot_list_example.csv).
 - **Data**: records stay on the device (export CSV/Excel or a backup), or go to a team leader's Google Sheet and Drive, set up once with a guided wizard and shared to the team by QR code.
 - **Private by design**: no accounts, no tracking; an anonymous daily device count that can be switched off. See the [privacy notice](app/privacy.html).
 
@@ -105,7 +106,7 @@ Every push runs [`tests.yml`](.github/workflows/tests.yml): the app's scoring en
 
 If you use the app or the analyzers in research, please cite the software (metadata in [`CITATION.cff`](CITATION.cff); GitHub's **Cite this repository** button gives APA and BibTeX):
 
-> Pawar, T., & Ameen, G. (2026). *BLS Leaf Scorer* (Version 1.4.0) [Mobile and web application]. Ameen Lab, South Dakota State University. https://github.com/tapishpwr24/BLS_Image_Analyzer
+> Pawar, T., & Ameen, G. (2026). *BLS Leaf Scorer* (Version 1.4.1) [Mobile and web application]. Ameen Lab, South Dakota State University. https://github.com/tapishpwr24/BLS_Image_Analyzer
 
 Please state the version and the scoring rules used (Settings → Scoring method: *calibrated v2* or *R script v1*). A DOI will be added when the first release is archived on Zenodo.
 
@@ -815,7 +816,7 @@ Once an example diagnostic figure is included in the repository, it can be displ
 
 Current release:
 
-**BLS Image Analyzer v1.0.0** (R pipeline) · **BLS Leaf Scorer v1.4.0** (app)
+**BLS Image Analyzer v1.0.0** (R pipeline) · **BLS Leaf Scorer v1.4.1** (app)
 
 ---
 
