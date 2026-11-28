@@ -1,37 +1,43 @@
 cff-version: 1.2.0
-message: "If you use BLS Image Analyzer in your research, please cite this software."
-title: "BLS Image Analyzer"
+message: "If you use BLS Leaf Scorer or BLS Image Analyzer in your research, please cite this software."
+title: "BLS Leaf Scorer"
 type: software
 
 authors:
   - family-names: "Pawar"
     given-names: "Tapish"
+    affiliation: "Ameen Lab, South Dakota State University"
 
-version: "1.0.0"
-
-date-released: "2026-08-23"
+version: "1.4.0"
+date-released: "2026-11-28"
 
 abstract: >-
-  BLS Image Analyzer is an R-based image phenotyping pipeline
-  for semi-automated assessment of bacterial leaf streak symptoms
-  from leaf images. The software performs leaf segmentation,
-  RGB-to-HSV color analysis, pixel-based classification of healthy,
-  chlorotic, and necrotic tissue, estimation of diseased leaf area,
-  and conversion of image-derived disease severity to a 1-9 rating.
-  It also generates classification overlays, diagnostic figures,
-  tabular outputs, and compiled PDF reports.
+  BLS Leaf Scorer is a free web application for phones and computers
+  (installable, works offline) that scores bacterial leaf streak (BLS)
+  on wheat leaves from photographs. The leaf is separated from the
+  background automatically, by colour on a black board or by an
+  on-device AI leaf finder (SlimSAM) in field photos; leaf pixels are
+  classified as healthy, chlorotic or necrotic, and the diseased share
+  is converted to a 1-9 BLS score and a disease-response category. In
+  Study mode, raters score each leaf by eye before the app's score is
+  shown, with randomised photo sets and hidden repeats, so visual
+  ratings and image scores can be compared. Records are kept on the
+  device or sent to a team's Google Sheet and Drive. The repository
+  also contains the Python batch analyzer and the original R pipeline
+  (BLS Image Analyzer) that define the scoring rules.
 
 keywords:
   - bacterial leaf streak
   - BLS
-  - image phenotyping
-  - plant disease
+  - Xanthomonas translucens
   - wheat
+  - plant disease phenotyping
   - image analysis
   - disease severity
-  - R
+  - mobile application
+  - visual rating
   - plant pathology
 
 license: MIT
-
 repository-code: "https://github.com/tapishpwr24/BLS_Image_Analyzer"
+url: "https://tapishpwr24.github.io/BLS_Image_Analyzer/app/"

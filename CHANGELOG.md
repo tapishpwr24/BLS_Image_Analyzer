@@ -1,0 +1,23 @@
+# Changelog
+
+BLS Leaf Scorer (the app in `app/`). Versions follow `major.minor.patch`; the version is shown in the app under Settings → About.
+
+## 1.4.0 — 28 November 2026
+- Opens more photo formats: JPEG, PNG, WebP, TIFF (own reader: strips or tiles; none, LZW, Deflate or PackBits; 8 or 16 bit; grey, RGB or RGBA), BMP, GIF, and HEIC where the device can open it, with a clear message where it cannot. Photo sets skip files that are not photos.
+- Photos already cropped to one leaf (a long strip that is nearly all leaf) are scored whole, as in the R pipeline. Before, the AI leaf finder could pick out a single lesion in them. Same rule added to the Python analyzer's auto mode.
+- Look and feel: slim install bar offered after the first saved record; progress bar and placeholder while a leaf is scored; screens slide in; frosted action bars; header no longer shows "No trial set".
+- About page: version, credit, how to cite (text or BibTeX, with copy), source code, problem reports, privacy notice, licence.
+- Update notice when a new version is ready, and a What's new screen after updating.
+- Accessibility: 44 px touch areas on small controls, readable numbers on yellow score badges, reduced motion respected.
+- Tests run on every push (GitHub Actions): scoring engine against the R pipeline, photo formats, Python analyzer.
+- Python analyzer reads the same formats (HEIC with the optional `pillow-heif` package).
+
+## 1.3.0 — 28 November 2026
+- Study mode (rate each leaf by eye first; the rating is locked before the app's score is shown) and Scorer mode (the app's score straight away; own rating optional). Chosen on the name screen and switchable on the home screen or in Settings.
+
+## 1.2.3 — 28 November 2026
+- The privacy notice opens inside the app, with a Back button.
+- The phone's back button closes the open screen instead of leaving the app.
+
+## 1.2.2 — 27 November 2026
+- Marking around the leaf no longer counts surrounding foliage as leaf.

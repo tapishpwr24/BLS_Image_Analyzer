@@ -9,7 +9,7 @@
 
   var MAX_ANALYSIS_SIDE = 2048; // matches the example images (about 2048 px tall)
   var MAX_STORED_SIDE = 1600;   // photos kept on the phone and uploaded
-  var APP_VERSION = "1.3.0";
+  var APP_VERSION = "1.4.0";
   // Anonymous device count (the developer's counter, connectors/usage/Usage.gs).
   // Empty = nothing is sent. See privacy.html for exactly what is counted.
   var USAGE_URL = "https://script.google.com/macros/s/AKfycbzUnQ7eC_t816pBN90tBbGwrWDVfAyqYfQKaQmKhj63SFir5pnCnEuJ6Q7j5VnPJVGl3g/exec";
@@ -128,17 +128,45 @@
   }
 
   // ---------- image loading ----------
+  // Accepts JPEG, PNG, WebP, GIF, BMP, AVIF, TIFF (own reader) and HEIC/HEIF
+  // where the browser can open it (Safari; iPhones also convert HEIC to JPEG when picking).
+  var IMAGE_EXT = /\.(jpe?g|jfif|png|webp|gif|bmp|avif|tiff?|heic|heif)$/i;
+  function isImageFile(f) { return /^image\//.test(f.type || "") || IMAGE_EXT.test(f.name || ""); }
+  function sniff(blob) {
+    return blob.slice(0, 16).arrayBuffer().then(function (b) {
+      var u = new Uint8Array(b), s = String.fromCharCode.apply(null, u);
+      if (window.BLSTiff && BLSTiff.isTiff(u)) return "tiff";
+      if (/^....ftyp(heic|heix|hevc|heim|heis|mif1|msf1)/.test(s)) return "heic";
+      return "";
+    }, function () { return ""; });
+  }
+  function viaImg(blob) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(blob), img = new Image();
+      img.onload = function () { resolve(img); setTimeout(function () { URL.revokeObjectURL(url); }, 1000); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error("img")); };
+      img.src = url;
+    });
+  }
   function decode(blob) {
-    if (window.createImageBitmap) {
+    return sniff(blob).then(function (kind) {
+      if (kind === "tiff") {
+        return blob.arrayBuffer().then(BLSTiff.decode).then(function (d) {
+          var c = document.createElement("canvas"); c.width = d.width; c.height = d.height;
+          c.getContext("2d").putImageData(d, 0, 0);
+          return c;
+        });
+      }
       // Respect EXIF rotation so the preview looks right. Pixel counts do not
       // depend on orientation, so scores still match the R pipeline.
-      return createImageBitmap(blob, { imageOrientation: "from-image" }).catch(function () { return createImageBitmap(blob); });
-    }
-    return new Promise(function (resolve, reject) {
-      var img = new Image();
-      img.onload = function () { resolve(img); };
-      img.onerror = function () { reject(new Error("This file is not an image the phone can open.")); };
-      img.src = URL.createObjectURL(blob);
+      var first = window.createImageBitmap
+        ? createImageBitmap(blob, { imageOrientation: "from-image" }).catch(function () { return createImageBitmap(blob); })
+        : Promise.reject(new Error("no bitmap"));
+      return first.catch(function () { return viaImg(blob); }).catch(function () {
+        throw new Error(kind === "heic"
+          ? "This browser cannot open HEIC (iPhone) photos. Score it on the iPhone itself, or save it as JPEG first. To make the iPhone camera save JPEG: Settings → Camera → Formats → Most Compatible."
+          : "This file could not be opened as a photo. Use a JPEG, PNG, WebP or TIFF image.");
+      });
     });
   }
 
@@ -764,8 +792,10 @@
   // survives the phone locking, the app closing or the battery dying.
   $("batchInput").addEventListener("change", function (ev) {
     userActed = true;
-    var files = Array.prototype.slice.call(ev.target.files || []);
+    var picked = Array.prototype.slice.call(ev.target.files || []);
     ev.target.value = "";
+    var files = picked.filter(isImageFile);
+    if (picked.length > files.length) toast((picked.length - files.length) + " file" + (picked.length - files.length === 1 ? " is" : "s are") + " not a photo and will be skipped");
     if (!files.length) return;
     if (settings.shuffle) shuffle(files);
     else files.sort(function (a, b) { return natural(a.name, b.name); });
@@ -779,7 +809,7 @@
       decode(f).then(function (bmp) {
         return canvasBlob(toImageData(bmp, MAX_ANALYSIS_SIDE), MAX_ANALYSIS_SIDE);
       }).then(function (blob) { items.push({ name: f.name || ("photo-" + k + ".jpg"), blob: blob, repeat: false }); },
-        function () { toast("Skipped " + (f.name || "a photo") + ": it could not be opened"); })
+        function (e) { toast("Skipped " + (f.name || "a photo") + ": " + (/HEIC/.test(e && e.message) ? "HEIC photos cannot be opened in this browser" : "it could not be opened")); })
         .then(function () { setTimeout(prepNext, 0); });
     })();
   });
@@ -879,8 +909,18 @@
     }
     return findLeafIn(data);
   }
+  // A photo already cropped to one leaf (scanner, ImageJ, the R pipeline): a long strip
+  // (phone photos are at most ~2.2:1) that is nearly all leaf. Scored whole, as in R;
+  // the AI leaf finder would otherwise pick out a single lesion. Same rule as the Python analyzer.
+  function isCroppedLeaf(data) {
+    var w = data.width, h = data.height;
+    if (Math.max(w, h) / Math.max(1, Math.min(w, h)) < 3) return false;
+    var r = window.BLSEngine.analyze(data.data, w, h);
+    return r.leafPixels >= 0.9 * w * h;
+  }
   function findLeafIn(data) {
     busyText("Finding the leaf…", "Separating the leaf from the background");
+    if (isCroppedLeaf(data)) return Promise.resolve({ found: null });
     // Same leaf finding as the Python analyzer (leaffind.js): any uniform background,
     // labels / tape / glare dropped, only leaf-shaped pieces kept
     var lf = window.BLSLeafFind ? window.BLSLeafFind.segment(data.data, data.width, data.height) : null;
@@ -1424,6 +1464,7 @@
         refreshPending();
         syncPending();
         protectStorage();
+        if (!settings.hasSaved) { settings.hasSaved = true; Settings.save(settings); setTimeout(showInstallCard, 1500); }
       })
       .catch(function (e) { toast("Could not save: " + (e && e.message ? e.message : "storage is full or blocked")); })
       .then(function () { btn.disabled = false; });
@@ -1544,7 +1585,8 @@
   }
 
   function updateHeader() {
-    $("trialLabel").textContent = settings.trial ? "Trial · " + settings.trial : "No trial set";
+    $("trialLabel").textContent = settings.trial ? " · Trial " + settings.trial : "";
+    $("trialLabel").hidden = !settings.trial;
     $("userBtn").textContent = settings.rater || "Sign in";
   }
 
@@ -1659,7 +1701,8 @@
       thumbUrls.forEach(URL.revokeObjectURL); thumbUrls = [];
       $("recEmpty").hidden = n > 0;
       $("emptyTitle").textContent = all.length ? "No matching records" : "No records yet";
-      $("emptyText").textContent = all.length ? "Try a different search or trial." : "Score a leaf on the Analyze tab and tap Save record. Records stay on this phone and sync when you're online.";
+      $("emptyText").textContent = all.length ? "Try a different search or trial." : "Every leaf you save appears here, with its photo and score. Records stay on this phone and are sent to your sheet when you're online.";
+      $("emptyGo").hidden = all.length > 0;
       $("recList").innerHTML = list.map(function (r, i) {
         var url = r.overlay ? URL.createObjectURL(r.overlay) : "";
         if (url) thumbUrls.push(url);
@@ -2998,28 +3041,39 @@
     try { return Date.now() < +(localStorage.getItem(SNOOZE_KEY) || 0); } catch (e) { return false; }
   }
 
+  // A slim install bar, offered only once the person has saved a first record
   function showInstallCard() {
     if (inFrame || isInstalled() || snoozed()) { $("installCard").hidden = true; return; }
+    if (!settings.hasSaved) {
+      $("installCard").hidden = true;
+      Records.all().then(function (all) {
+        if (all.length && !settings.hasSaved) { settings.hasSaved = true; Settings.save(settings); showInstallCard(); }
+      }).catch(function () {});
+      return;
+    }
+    $("installHow").hidden = true;
+    $("iosSteps").hidden = true;
     if (deferredPrompt) {
       // Android Chrome / Edge / Samsung Internet: one-tap install
       $("installBtn").hidden = false;
-      $("iosSteps").hidden = true;
-      $("installText").textContent = "Install it on this phone. It opens like an app and works without internet.";
+      $("installText").textContent = "Works offline and opens from your home screen";
       $("installCard").hidden = false;
     } else if (isIOS) {
       $("installBtn").hidden = true;
-      $("iosSteps").hidden = false;
-      $("installText").textContent = /crios|fxios|edgios/i.test(ua)
-        ? "Add it to your Home Screen. If you don't see the option, open this page in Safari."
-        : "Add it to your Home Screen. It opens like an app, works without internet, and keeps your records safe.";
+      $("installHow").hidden = false;
+      $("installText").textContent = /crios|fxios|edgios/i.test(ua) ? "Open this page in Safari to add it to your Home Screen" : "Add it to your Home Screen. Works offline.";
       $("installCard").hidden = false;
     } else if (isAndroid) {
       $("installBtn").hidden = true;
-      $("iosSteps").hidden = true;
-      $("installText").textContent = "Open the browser menu (⋮) and tap Install app or Add to Home screen.";
+      $("installText").textContent = "Browser menu ⋮ → Install app";
       $("installCard").hidden = false;
     }
   }
+  $("installHow").addEventListener("click", function () {
+    var open = $("iosSteps").hidden;
+    $("iosSteps").hidden = !open;
+    $("installHow").setAttribute("aria-expanded", String(open));
+  });
 
   window.addEventListener("beforeinstallprompt", function (e) {
     e.preventDefault();
@@ -3186,13 +3240,101 @@
   usagePing();
   window.addEventListener("online", usagePing);
 
+  // ---------- About, citation, What's new ----------
+  var APP_DOI = "";   // Zenodo DOI once the first release is archived, e.g. "10.5281/zenodo.1234567"
+  var REPO_URL = "https://github.com/tapishpwr24/BLS_Image_Analyzer";
+  var CHANGES = [
+    { v: "1.4.0", date: "28 Nov 2026", items: [
+      "Opens more photo types: JPEG, PNG, WebP, TIFF (scanners and lab cameras), BMP and GIF, and iPhone HEIC photos where the phone can open them",
+      "Cleaner look: a slim install bar, progress while a leaf is scored, smoother screens",
+      "About page with the version and how to cite the app in a paper",
+      "The app tells you when a new version is ready, and shows this list after updating"] },
+    { v: "1.3.0", date: "28 Nov 2026", items: [
+      "Two modes: Study mode (rate each leaf first, then see the app's score) and Scorer mode (the app's score straight away)"] },
+    { v: "1.2.3", date: "28 Nov 2026", items: [
+      "The privacy notice opens inside the app, with a Back button",
+      "The phone's back button closes the open screen instead of leaving the app"] },
+    { v: "1.2.2", date: "27 Nov 2026", items: [
+      "Marking around the leaf no longer counts surrounding foliage as leaf"] }
+  ];
+  function citation(kind) {
+    var year = "2026";
+    if (kind === "bibtex") {
+      return "@software{pawar_bls_leaf_scorer_" + year + ",\n  author    = {Pawar, Tapish},\n  title     = {{BLS Leaf Scorer}: a phone app for scoring bacterial leaf streak on wheat leaves},\n" +
+        "  year      = {" + year + "},\n  version   = {" + APP_VERSION + "},\n  publisher = {Ameen Lab, South Dakota State University},\n" +
+        (APP_DOI ? "  doi       = {" + APP_DOI + "},\n" : "") + "  url       = {" + REPO_URL + "}\n}";
+    }
+    return "Pawar, T. (" + year + "). BLS Leaf Scorer (Version " + APP_VERSION + ") [Mobile and web application]. Ameen Lab, South Dakota State University. " +
+      (APP_DOI ? "https://doi.org/" + APP_DOI : REPO_URL);
+  }
+  var citeKind = "text";
+  function renderCite() {
+    $("citeBox").textContent = citation(citeKind);
+    document.querySelectorAll("[data-cite]").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.cite === citeKind)); });
+  }
+  document.querySelectorAll("[data-cite]").forEach(function (b) {
+    b.addEventListener("click", function () { citeKind = b.dataset.cite; renderCite(); });
+  });
+  $("copyCite").addEventListener("click", function () {
+    var text = citation(citeKind);
+    var done = function () { toast("Citation copied"); buzz(10); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+    function fallback() {
+      var r = document.createRange(); r.selectNodeContents($("citeBox"));
+      var s = window.getSelection(); s.removeAllRanges(); s.addRange(r);
+      try { document.execCommand("copy"); done(); } catch (e) { toast("Select the citation and copy it"); }
+    }
+  });
+  $("aboutVersion").textContent = APP_VERSION;
+  renderCite();
+
+  function openWhatsNew(all) {
+    var list = all ? CHANGES : CHANGES.filter(function (c) { return !settings.seenVersion || cmpVer(c.v, settings.seenVersion) > 0; });
+    if (!list.length) list = CHANGES.slice(0, 1);
+    $("wnVersion").textContent = APP_VERSION;
+    $("wnList").innerHTML = list.map(function (c) {
+      return "<section><h4>" + esc(c.v) + " · " + esc(c.date) + "</h4><ul>" + c.items.map(function (i) { return "<li>" + esc(i) + "</li>"; }).join("") + "</ul></section>";
+    }).join("");
+    $("whatsNew").hidden = false;
+    document.body.style.overflow = "hidden";
+    ovPush("whatsnew", closeWhatsNew);
+  }
+  function closeWhatsNew() {
+    ovPop("whatsnew");
+    $("whatsNew").hidden = true;
+    document.body.style.overflow = "";
+    settings.seenVersion = APP_VERSION; Settings.save(settings);
+  }
+  function cmpVer(a, b) {
+    var x = String(a).split("."), y = String(b).split(".");
+    for (var i = 0; i < 3; i++) { var d = (+x[i] || 0) - (+y[i] || 0); if (d) return d; }
+    return 0;
+  }
+  $("wnClose").addEventListener("click", closeWhatsNew);
+  $("wnOk").addEventListener("click", closeWhatsNew);
+  $("openWhatsNew").addEventListener("click", function () { openWhatsNew(true); });
+  $("emptyGo").addEventListener("click", function () { showTab("analyze"); });
+  // After an update, show what changed (once). New people just start at this version.
+  if (!settings.seenVersion && settings.rater && settings.guideSeen) settings.seenVersion = "1.3.0";   // people using the app before this screen existed
+  if (!settings.seenVersion) { settings.seenVersion = APP_VERSION; Settings.save(settings); }
+  else if (cmpVer(APP_VERSION, settings.seenVersion) > 0 && settings.rater && settings.guideSeen) setTimeout(function () { openWhatsNew(false); }, 900);
+
+  function showUpdateBar() { $("updateBar").hidden = false; }
+  $("updateNow").addEventListener("click", function () { location.reload(); });
+
   if ("serviceWorker" in navigator && window.isSecureContext && !inFrame) {
     try {
-      navigator.serviceWorker.register("sw.js").catch(function () {});
+      var hadController = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.register("sw.js").then(function (reg) {
+        // check for a new version whenever the app comes back to the screen
+        document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") reg.update().catch(function () {}); });
+      }).catch(function () {});
       // The service worker adds the headers that let the leaf finder use several
       // CPU cores. They apply from the next page load, so reload once when it
       // first takes control (before the person has done anything).
       navigator.serviceWorker.addEventListener("controllerchange", function () {
+        // a newer version took over while the app was open: offer to reload when convenient
+        if (hadController) { showUpdateBar(); return; }
         var did = false;
         try { did = sessionStorage.getItem("bls-coi-reload") === "1"; sessionStorage.setItem("bls-coi-reload", "1"); } catch (e) { did = true; }
         if (!self.crossOriginIsolated && !did && !userActed && (!current || current.sample) && $("tracer").hidden && $("busy").hidden) location.reload();

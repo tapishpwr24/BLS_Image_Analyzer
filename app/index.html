@@ -199,15 +199,39 @@ body.mode-score [data-only="study"], body:not(.mode-score) [data-only="score"] {
 .agree-top b { font: 800 26px/1 var(--font-display); font-stretch: 85%; }
 
 /* ---------- install ---------- */
-.install { display: grid; grid-template-columns: 46px 1fr; gap: 12px; align-items: start; }
-.install img { width: 46px; height: 46px; border-radius: 12px; }
-.install-steps { margin: 8px 0 0; padding-left: 18px; font-size: 14px; display: grid; gap: 4px; }
-.install-actions { display: flex; gap: 8px; flex-wrap: wrap; grid-column: 1 / -1; }
-.install-actions .btn { min-height: 44px; }
+.install-strip { display: grid; grid-template-columns: 36px 1fr auto auto auto; gap: 10px; align-items: center; padding: 8px 8px 8px 10px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px; animation: rise 0.3s ease both; }
+.install-strip img { width: 36px; height: 36px; border-radius: 9px; }
+.install-copy { display: grid; min-width: 0; line-height: 1.25; }
+.install-copy b { font-size: 14px; }
+.install-copy span { font-size: 12.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; }
+.install-steps { grid-column: 1 / -1; margin: 2px 0 4px; padding-left: 22px; font-size: 14px; display: grid; gap: 4px; }
+.btn-sm { min-height: 40px !important; padding: 0 14px; font-size: 14px; border-radius: 12px; }
+.icon-x { width: 40px; height: 40px; border: 0; border-radius: 12px; background: transparent; color: var(--ink-2); display: grid; place-items: center; cursor: pointer; }
+.icon-x svg { width: 18px; height: 18px; }
+.icon-x:hover { background: var(--surface-2); }
 .share-ico { display: inline-block; width: 16px; height: 16px; vertical-align: -3px; }
 
 /* ---------- busy / error ---------- */
-.busy { display: flex; gap: 14px; align-items: center; }
+.busy { display: grid; gap: 14px; }
+.busy-top { display: flex; gap: 14px; align-items: center; }
+.progress { height: 4px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
+.progress i { display: block; height: 100%; width: 40%; border-radius: 2px; background: linear-gradient(90deg, #3e8e4e, #d3b03a, #be6b33); animation: indet 1.3s ease-in-out infinite; }
+@keyframes indet { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.skel { display: grid; grid-template-columns: 96px 1fr; gap: 16px; align-items: center; }
+.skel-ring { width: 96px; height: 96px; border-radius: 50%; border: 10px solid var(--surface-2); }
+.skel-lines { display: grid; gap: 10px; }
+.skel-lines i, .skel-bar { display: block; height: 14px; border-radius: 7px; background: linear-gradient(90deg, var(--surface-2) 25%, var(--line) 50%, var(--surface-2) 75%); background-size: 300% 100%; animation: shimmer 1.4s linear infinite; }
+.skel-lines i:first-child { height: 26px; width: 60%; }
+.skel-lines i.short { width: 40%; }
+.skel-bar { height: 18px; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+/* Screens slide in when they appear */
+#view-analyze > .card:not([hidden]), #view-analyze > article:not([hidden]), #view-analyze > form:not([hidden]), #capture:not([hidden]),
+.view:not([hidden]) > .empty-state { animation: rise 0.28s cubic-bezier(.2,.8,.2,1) both; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
 .spinner { width: 30px; height: 30px; border: 3px solid var(--surface-2); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; flex: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .error-card { border: 1px solid var(--necrotic); }
@@ -370,6 +394,30 @@ body.typing .sticky-actions { bottom: 8px; }
 .sync-tag[data-s="error"]::before { background: var(--necrotic); }
 .empty { text-align: center; padding: 30px 18px; justify-items: center; gap: 8px; }
 .empty svg { width: 44px; height: 44px; color: var(--ink-2); }
+.empty .btn { margin-top: 6px; }
+/* ---- About, citation, update bar, what's new ---- */
+.about { gap: 14px; }
+.about-head { display: flex; gap: 14px; align-items: center; }
+.about-head img { border-radius: 14px; }
+.about-head h3 { margin: 0; }
+.about-head .link-btn { padding: 0; font-size: inherit; }
+.lab-credit.about-credit { margin-top: 0; border-top-color: var(--line); color: var(--ink-2); }
+.lab-credit.about-credit b { color: var(--ink); }
+.lab-credit.about-credit .lab-chip { border: 1px solid var(--line); }
+.lab-credit.about-credit .lab-chip img { width: 56px; }
+.cite { display: grid; gap: 8px; }
+.cite-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.cite-box { margin: 0; padding: 12px; border-radius: 12px; background: var(--surface-2); font: 500 12.5px/1.5 var(--font-data); white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.about-links { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; font-weight: 600; }
+.about-links a { color: var(--accent); text-decoration: none; padding: 8px 0; }
+.update-bar { margin: 0 0 14px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 8px 8px 16px; border-radius: 16px;
+  background: var(--board); color: var(--board-ink); box-shadow: 0 12px 30px rgba(0,0,0,0.25); font-weight: 600; font-size: 14px; animation: rise 0.3s ease both; }
+.update-bar .btn { background: var(--board-ink); color: #10251a; }
+.wn-list { display: grid; gap: 10px; }
+.wn-list section { display: grid; gap: 6px; }
+.wn-list h4 { margin: 8px 0 0; font-size: 13px; color: var(--ink-2); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.wn-list ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
 
 /* ---------- record sheet ---------- */
 .sheet-backdrop { position: fixed; inset: 0; z-index: 30; background: rgba(8,14,10,0.5); display: grid; align-items: end; justify-items: center; animation: fade 0.2s ease; }
@@ -555,6 +603,12 @@ h3 { font: 750 17px/1.25 var(--font-display); font-stretch: 88%; letter-spacing:
 /* the straw-yellow middle of the band needs dark numerals to stay readable in sun */
 .ruler button:nth-child(n+3):nth-child(-n+6):not([aria-checked="true"]),
 .scale-bar div:nth-child(n+3):nth-child(-n+6):not(.on) { color: rgba(26, 22, 6, 0.82); text-shadow: none; }
+.mini-score[style*="--s3)"], .mini-score[style*="--s4)"], .mini-score[style*="--s5)"], .mini-score[style*="--s6)"] { color: #1a1606; }
+/* Small controls get a 44 px touch area without changing how they look */
+.user-btn, .sync-pill, .sample-link, .link-btn, .seg button, .about-links a, .icon-x { position: relative; }
+.brand > span { padding: 4px 0 14px; margin: -4px 0 -14px; }   /* room for the name button's touch area (the line clips long names) */
+.user-btn::after, .sync-pill::after, .sample-link::after, .link-btn::after, .seg button::after, .about-links a::after {
+  content: ""; position: absolute; left: -4px; right: -4px; top: 50%; height: 44px; transform: translateY(-50%); }
 .scale-bar { gap: 0; padding: 3px; height: 34px; background: var(--band); border-radius: 22px 6px 22px 6px; }
 .scale-bar div { background: transparent !important; opacity: 1; color: rgba(255, 255, 255, 0.8); border-radius: 999px; font: 750 13px var(--font-display); font-stretch: 110%; }
 .scale-bar div.on { background: #fbfcfa !important; color: #0e2318; transform: scale(1.12); box-shadow: 0 0 0 2px var(--straw), 0 3px 8px rgba(0, 0, 0, 0.25); }
@@ -580,8 +634,10 @@ h3 { font: 750 17px/1.25 var(--font-display); font-stretch: 88%; letter-spacing:
 .pct-chips button { background: var(--surface); font: 700 15px var(--font-display); font-stretch: 105%; }
 .pct-chips button[aria-pressed="true"] { background: var(--straw); color: #1a1405; border-color: var(--straw); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18); }
 .pct-fine input { font: 800 24px var(--font-display); font-stretch: 105%; }
-.sticky-actions { background: var(--bg); box-shadow: none; border-top: 1px solid var(--line); border-radius: 16px; }
-#metaForm .sticky-actions { background: var(--surface); border: 1px solid var(--line); box-shadow: 0 10px 28px rgba(8, 20, 13, 0.18); }
+.sticky-actions { background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: 0 -8px 24px rgba(8, 20, 13, 0.08); border: 1px solid var(--line); border-radius: 16px; }
+#metaForm .sticky-actions { background: color-mix(in srgb, var(--surface) 86%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
+  border: 1px solid var(--line); box-shadow: 0 10px 28px rgba(8, 20, 13, 0.18); }
 
 /* Rater vs app, after the reveal */
 .cmp-card .cmp { background: var(--surface-2); border-radius: 12px; }
@@ -735,7 +791,7 @@ body:has(#splash) .welcome-leaf path { animation-play-state: paused; }
 <header class="topbar">
   <div class="topbar-inner">
     <img class="logo" src="icons/icon-192.png" alt="">
-    <h1 class="brand"><b>BLS Leaf Scorer</b><span><button class="user-btn" type="button" id="userBtn" aria-label="Switch user"></button> · <span id="trialLabel">No trial set</span></span></h1>
+    <h1 class="brand"><b>BLS Leaf Scorer</b><span><button class="user-btn" type="button" id="userBtn" aria-label="Switch user"></button><span id="trialLabel" hidden></span></span></h1>
     <button class="sync-pill" id="syncPill" type="button" data-state="ok" aria-label="Sync status">
       <span class="dot"></span><span id="syncText">This phone</span>
     </button>
@@ -743,23 +799,23 @@ body:has(#splash) .welcome-leaf path { animation-play-state: paused; }
 </header>
 
 <main>
+  <div class="update-bar" id="updateBar" hidden role="status">
+    <span>A new version is ready</span>
+    <button class="btn btn-primary btn-sm" type="button" id="updateNow">Update</button>
+  </div>
   <!-- ANALYZE -->
   <section class="view" id="view-analyze" aria-label="Analyze">
-    <div class="card install" id="installCard" hidden>
+    <div class="install-strip" id="installCard" hidden>
       <img src="icons/icon-192.png" alt="">
-      <div>
-        <h3>Install BLS Leaf Scorer</h3>
-        <p class="small muted" style="margin:2px 0 0" id="installText">Add it to your home screen. It opens like an app and works without internet.</p>
+      <div class="install-copy"><b>Install the app</b><span id="installText">Works offline and opens from your home screen</span></div>
+      <button class="btn btn-primary btn-sm" type="button" id="installBtn" hidden>Install</button>
+      <button class="btn btn-soft btn-sm" type="button" id="installHow" hidden aria-expanded="false" aria-controls="iosSteps">How</button>
+      <button class="icon-x" type="button" id="installLater" aria-label="Not now"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
         <ol class="install-steps" id="iosSteps" hidden>
           <li>Tap <b>Share</b> <svg class="share-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M5 11v9h14v-9"/></svg> in Safari's toolbar</li>
           <li>Scroll down and tap <b>Add to Home Screen</b></li>
           <li>Tap <b>Add</b>, then open the app from your home screen</li>
         </ol>
-      </div>
-      <div class="install-actions">
-        <button class="btn btn-primary" type="button" id="installBtn" hidden>Install app</button>
-        <button class="btn btn-ghost" type="button" id="installLater">Not now</button>
-      </div>
     </div>
 
     <div class="card resume-card" id="resumeCard" hidden>
@@ -800,8 +856,8 @@ body:has(#splash) .welcome-leaf path { animation-play-state: paused; }
           Gallery
         </label>
         <input id="camInput" type="file" accept="image/*" capture="environment" hidden>
-        <input id="fileInput" type="file" accept="image/jpeg,image/png" hidden>
-        <input id="batchInput" type="file" accept="image/jpeg,image/png" multiple hidden>
+        <input id="fileInput" type="file" accept="image/*,.jpg,.jpeg,.png,.webp,.heic,.heif,.tif,.tiff,.bmp,.gif,.avif" hidden>
+        <input id="batchInput" type="file" accept="image/*,.jpg,.jpeg,.png,.webp,.heic,.heif,.tif,.tiff,.bmp,.gif,.avif" multiple hidden>
       </div>
       <label class="study-line" for="batchInput" id="batchBtn">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="7" y="3" width="14" height="14" rx="2"/><path d="M3 7v12a2 2 0 0 0 2 2h12"/></svg>
@@ -815,7 +871,12 @@ body:has(#splash) .welcome-leaf path { animation-play-state: paused; }
       <button class="sample-link" id="sampleBtn" type="button">How to rate, in 3 steps</button>
     </div>
 
-    <div class="card busy" id="busy" hidden><div class="spinner"></div><div><b id="busyTitle">Finding the leaf…</b><div class="small muted" id="busyText">Separating the leaf from the background</div></div></div>
+    <div class="card busy" id="busy" hidden aria-live="polite">
+      <div class="busy-top"><div class="spinner"></div><div><b id="busyTitle">Finding the leaf…</b><div class="small muted" id="busyText">Separating the leaf from the background</div></div></div>
+      <div class="progress" aria-hidden="true"><i></i></div>
+      <div class="skel" aria-hidden="true"><div class="skel-ring"></div><div class="skel-lines"><i></i><i></i><i class="short"></i></div></div>
+      <div class="skel-bar" aria-hidden="true"></div>
+    </div>
 
     <div class="card error-card" id="errorCard" hidden>
       <h3>No leaf found</h3>
@@ -1030,6 +1091,7 @@ body:has(#splash) .welcome-leaf path { animation-play-state: paused; }
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 3c-4 5-5 10-5 13 0 2.5 2.2 5 5 5s5-2.5 5-5c0-3-1-8-5-13z"/><path d="M12 8v13"/></svg>
       <h3 id="emptyTitle">No records yet</h3>
       <p class="muted small" style="margin:0" id="emptyText">Score a leaf on the Analyze tab and tap Save record. Records stay on this phone and sync when you're online.</p>
+      <button class="btn btn-primary" type="button" id="emptyGo">Score your first leaf</button>
     </div>
     </div>
 
@@ -1166,8 +1228,38 @@ body:has(#splash) .welcome-leaf path { animation-play-state: paused; }
       <p class="small muted" style="margin:0">Engine v<span id="engVer"></span>. The leaf is separated from the background automatically: by colour on a black board or cloth (several leaves at once), or by the on-phone AI leaf finder in field photos. Leaf pixels are then classified as healthy, chlorotic or necrotic, and the diseased share sets the 1–9 score. Photos are analysed at up to 2048 px on the long side.</p>
       <table><thead><tr><th>Score</th><th>Diseased area</th><th>Category</th></tr></thead><tbody id="scaleTable"></tbody></table>
     </details>
+
+    <div class="card about" id="aboutCard">
+      <div class="about-head">
+        <img src="icons/icon-192.png" alt="" width="56" height="56">
+        <div><h3>BLS Leaf Scorer</h3><span class="small muted">Version <span class="num" id="aboutVersion"></span> · <button class="link-btn" type="button" id="openWhatsNew">What's new</button></span></div>
+      </div>
+      <div class="lab-credit about-credit"><span class="lab-chip"><img src="icons/ameen-lab-logo.png" alt="Ameen Lab" onerror="this.closest('.lab-chip').remove()"></span><span>Developed by <b>Tapish Pawar</b><br>Ameen Lab, South Dakota State University (SDSU)</span></div>
+      <div class="cite">
+        <div class="cite-head"><b>How to cite</b>
+          <div class="seg" role="group" aria-label="Citation format"><button type="button" data-cite="text" aria-pressed="true">Text</button><button type="button" data-cite="bibtex" aria-pressed="false">BibTeX</button></div>
+        </div>
+        <pre class="cite-box" id="citeBox" tabindex="0" aria-label="Citation"></pre>
+        <button class="btn btn-soft" type="button" id="copyCite">Copy citation</button>
+      </div>
+      <nav class="about-links" aria-label="About links">
+        <a href="https://github.com/tapishpwr24/BLS_Image_Analyzer" target="_blank" rel="noopener">Source code</a>
+        <a href="https://github.com/tapishpwr24/BLS_Image_Analyzer/issues" target="_blank" rel="noopener">Report a problem</a>
+        <a href="privacy.html" data-privacy>Privacy notice</a>
+        <a href="https://github.com/tapishpwr24/BLS_Image_Analyzer/blob/HEAD/LICENSE" target="_blank" rel="noopener">MIT licence</a>
+      </nav>
+    </div>
   </section>
 </main>
+
+<div class="guide" id="whatsNew" hidden role="dialog" aria-modal="true" aria-labelledby="wnTitle">
+  <div class="guide-card">
+    <div class="guide-top"><span class="eyebrow">What's new</span><button type="button" class="link-btn" id="wnClose">Close</button></div>
+    <h2 id="wnTitle" style="margin:0">Version <span id="wnVersion"></span></h2>
+    <div id="wnList" class="wn-list"></div>
+    <button class="btn btn-primary" type="button" id="wnOk">Got it</button>
+  </div>
+</div>
 
 <nav class="tabbar" aria-label="Main">
   <div class="tabbar-inner">
@@ -1409,6 +1501,7 @@ body:has(#splash) .welcome-leaf path { animation-play-state: paused; }
 <script src="vendor/qrcode.js"></script>
 <script src="vendor/jszip.min.js"></script>
 <script src="engine.js"></script>
+<script src="tiff.js"></script>
 <script src="leaffind.js"></script>
 <script src="store.js"></script>
 <script src="connectors/connectors.js"></script>

@@ -39,8 +39,26 @@ MAX_ANALYSIS_SIDE = 2048   # same as the app
 MIN_FIELD_LEAF_PCT = 1.5   # field mask smaller than this share of the photo = no single leaf
 BOARD_SURE = 0.70          # border uniformity above which the board/paper method is trusted
 OVERLAY_SIDE = 900
-EXTS = (".jpg", ".jpeg", ".png")
+EXTS = (".jpg", ".jpeg", ".jfif", ".png", ".webp", ".tif", ".tiff", ".bmp", ".gif")
 SMALL_LEAF_PX = 20000      # app warns below this
+
+# iPhone HEIC/HEIF photos: read when the optional pillow-heif package is installed
+try:
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+    EXTS = EXTS + (".heic", ".heif")
+except ImportError:
+    pass
+
+
+CROPPED_ASPECT = 3.0       # phone photos are at most ~2.2:1; a cropped leaf strip is longer
+CROPPED_LEAF_FRAC = 0.90   # and nearly all of it is leaf (not black board)
+
+
+def is_cropped_leaf(w, h, board_result):
+    """A photo already cropped to one leaf, e.g. by a scanner, ImageJ or the R pipeline."""
+    aspect = max(w, h) / max(1, min(w, h))
+    return aspect >= CROPPED_ASPECT and board_result.get("leafPixels", 0) >= CROPPED_LEAF_FRAC * w * h
 
 
 def load_rgb(path, max_side=MAX_ANALYSIS_SIDE):
@@ -108,6 +126,10 @@ def process(job):
         method = "black board"
         if bdf < 0.5:
             notes.append("no black board: background counted as leaf")
+    elif is_cropped_leaf(w, h, app):
+        # already cropped to one leaf (long strip, nearly all leaf): score the whole photo,
+        # as the R pipeline does; the leaf finder would otherwise pick out a single lesion
+        method = "cropped leaf"
     else:
         roi, seg_info = segment.segment_leaf(rgb)
         method = "auto segment"
@@ -300,7 +322,7 @@ def main(argv=None):
     if a.only:
         files = [f for f in files if f in set(a.only)]
     if not files:
-        sys.exit(f"No .jpg/.jpeg/.png photos in {a.photo_dir}")
+        sys.exit(f"No photos ({', '.join(EXTS)}) in {a.photo_dir}")
     os.makedirs(a.out, exist_ok=True)
     ov = None if a.no_overlays else os.path.join(a.out, "overlays")
     if ov:

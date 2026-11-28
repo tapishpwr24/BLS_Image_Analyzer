@@ -1,0 +1,46 @@
+# Runs on every push and pull request, so a change cannot quietly change the scores.
+#  - python: the Python analyzer's tests (scores match the app; every photo format scores the same)
+#  - app:    the app's scoring engine matches the original R pipeline on the example leaves,
+#            and the app opens every photo format it accepts (in headless Chromium, like a phone)
+name: Tests
+
+on:
+  push:
+    branches: [main, mobile-app]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r python/requirements.txt
+      - name: Python analyzer tests
+        working-directory: python
+        run: python -m unittest discover -s tests -t . -v
+
+  app:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: pip install numpy pillow
+      - run: npm install --no-save playwright@1.47.2 && npx playwright install --with-deps chromium
+      - name: Scoring engine matches the R pipeline
+        run: node tools/verify_engine.js
+      - name: Photo formats open correctly
+        run: |
+          python tools/make_format_fixtures.py _synth/formats
+          node tools/test_formats.js _synth/formats

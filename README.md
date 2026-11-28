@@ -1,4 +1,54 @@
-# BLS Image Analyzer
+# BLS Leaf Scorer and BLS Image Analyzer
+
+[![Tests](https://github.com/tapishpwr24/BLS_Image_Analyzer/actions/workflows/tests.yml/badge.svg?branch=mobile-app)](https://github.com/tapishpwr24/BLS_Image_Analyzer/actions/workflows/tests.yml)
+[![Open the app](https://img.shields.io/badge/app-open-2f8f46)](https://tapishpwr24.github.io/BLS_Image_Analyzer/app/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+Image-based scoring of **bacterial leaf streak (BLS)** on wheat leaves, on a 1–9 scale, from a phone photo or a folder of images.
+Developed by **Tapish Pawar**, Ameen Lab, South Dakota State University (SDSU).
+
+| Tool | For | Where |
+|---|---|---|
+| **BLS Leaf Scorer** (app) | Scoring leaves on a phone or computer, rater studies, team data collection | [`app/`](app/) · **<https://tapishpwr24.github.io/BLS_Image_Analyzer/app/>** |
+| **Python analyzer** | Scoring whole folders of photos; evaluating raters against the app | [`python/`](python/) |
+| **R pipeline** (original) | The first BLS Image Analyzer; reference for the scoring rules | [`BLS_Image_Analyzer.R`](BLS_Image_Analyzer.R), documented below |
+
+## BLS Leaf Scorer (app)
+
+<p>
+  <img src="docs/screens/1-home.jpg" width="200" alt="Home screen: take a photo or pick one from the gallery, in Study or Scorer mode">
+  <img src="docs/screens/2-rate.jpg" width="200" alt="Rating a leaf by eye: plant ID, 1–9 score and % diseased">
+  <img src="docs/screens/3-compare.jpg" width="200" alt="The rater's score next to the app's score, with healthy, chlorotic and necrotic shares">
+  <img src="docs/screens/4-cite.jpg" width="200" alt="About page with how to cite the app">
+</p>
+
+A free web app (installable like a phone app, works offline) for Android, iPhone and computers.
+
+- **Two modes.** *Study mode*: the rater scores each leaf by eye (1–9 and % diseased) before the app's score is shown, and the rating is locked, so rater and app can be compared without bias. *Scorer mode*: the app's score straight away.
+- **Finds the leaf automatically** on a black board or cloth (colour method) or in field photos (on-device AI leaf finder, SlimSAM). Optionally draw a loop around the leaf first; photos already cropped to the leaf are scored whole.
+- **Scores the leaf** as healthy, chlorotic and necrotic tissue; the diseased share sets the 1–9 score and the disease-response category.
+- **Opens common photo formats**: JPEG, PNG, WebP, TIFF (strips or tiles; none, LZW, Deflate or PackBits; 8 or 16 bit), BMP, GIF, and iPhone HEIC where the device can open it.
+- **Rater studies**: photo sets in random order, hidden repeats to measure each rater's consistency, resume an interrupted set, timing per rating.
+- **Data**: records stay on the device (export CSV/Excel or a backup), or go to a team leader's Google Sheet and Drive, set up once with a guided wizard and shared to the team by QR code.
+- **Private by design**: no accounts, no tracking; an anonymous daily device count that can be switched off. See the [privacy notice](app/privacy.html).
+
+What changed in each version: [CHANGELOG.md](CHANGELOG.md).
+
+### Tests
+
+Every push runs [`tests.yml`](.github/workflows/tests.yml): the app's scoring engine must reproduce the R pipeline on the example leaves (`tools/verify_engine.js`), every accepted photo format must open with the right size and colours (`tools/test_formats.js`), and the Python analyzer's tests must pass (`python/tests`).
+
+## How to cite
+
+If you use the app or the analyzers in research, please cite the software (metadata in [`CITATION.cff`](CITATION.cff); GitHub's **Cite this repository** button gives APA and BibTeX):
+
+> Pawar, T. (2026). *BLS Leaf Scorer* (Version 1.4.0) [Mobile and web application]. Ameen Lab, South Dakota State University. https://github.com/tapishpwr24/BLS_Image_Analyzer
+
+Please state the version and the scoring rules used (Settings → Scoring method: *calibrated v2* or *R script v1*). A DOI will be added when the first release is archived on Zenodo.
+
+---
+
+# The original R pipeline: BLS Image Analyzer
 
 **BLS Image Analyzer** is an R-based image phenotyping pipeline for semi-automated assessment of bacterial leaf streak (BLS) symptoms from leaf images.
 
@@ -231,7 +281,7 @@ The repository also contains three related tools built on the same scoring rules
 | Folder | Language | What it is |
 |---|---|---|
 | `BLS_Image_Analyzer.R` | R | The original analyzer (this README) |
-| `app/` | JavaScript | BLS Leaf Scorer, a web app for phones and PCs, in rating mode: raters score each leaf by eye before the app does. <https://tapishpwr24.github.io/BLS_Image_Analyzer/app/> (share page: <https://tapishpwr24.github.io/BLS_Image_Analyzer/>) |
+| `app/` | JavaScript | BLS Leaf Scorer, a web app for phones and PCs (Study mode and Scorer mode). <https://tapishpwr24.github.io/BLS_Image_Analyzer/app/> (share page: <https://tapishpwr24.github.io/BLS_Image_Analyzer/>) |
 | `study/` | | Former test address; forwards to `app/` |
 | `python/` | Python | Batch analyzer for whole photo folders (automatic leaf finding on any background) and the rater-study evaluation (`bls_analyzer.study`); see `python/README.md` |
 
@@ -702,21 +752,13 @@ Once an example diagnostic figure is included in the repository, it can be displ
 
 Current release:
 
-**BLS Image Analyzer v1.0.0**
+**BLS Image Analyzer v1.0.0** (R pipeline) · **BLS Leaf Scorer v1.4.0** (app)
 
 ---
 
 # Citation
 
-If you use BLS Image Analyzer in research, please cite the software.
-
-Citation metadata are provided in:
-
-```text
-CITATION.cff
-```
-
-A formal publication or DOI can be added to the citation information when available.
+See **How to cite** at the top of this page. Citation metadata are in `CITATION.cff`.
 
 ---
 

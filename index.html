@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>BLS Leaf Scorer</title>
-<meta name="description" content="Rate bacterial leaf streak on wheat leaves by eye, then compare with the app's image score. Free, works offline, on phones and computers.">
+<meta name="description" content="Score bacterial leaf streak on wheat leaves from a photo, or rate by eye first and compare with the app's image score. Free, works offline, on phones and computers.">
 <meta name="theme-color" content="#0e2318">
 <link rel="icon" href="app/icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="app/icons/apple-touch-icon.png">
@@ -66,6 +66,21 @@
   .steps b { display: block; font: 750 19px/1.2 var(--display); font-stretch: 88%; margin-bottom: 6px; }
   .steps span { color: var(--ink-2); font-size: 15px; }
 
+  .shots { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 2px 14px; margin: 0 -2px; }
+  .shots figure { margin: 0; flex: 0 0 auto; width: min(220px, 62vw); scroll-snap-align: start; }
+  .shots img { width: 100%; height: auto; display: block; border-radius: 22px; border: 1px solid var(--line); box-shadow: 0 14px 34px rgba(8,20,13,0.16); background: var(--surface); }
+  .shots figcaption { font-size: 14px; color: var(--ink-2); margin-top: 10px; line-height: 1.4; }
+  .feats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; list-style: none; margin: 0; padding: 0; }
+  .feats li { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; }
+  .feats b { display: block; font: 750 18px/1.2 var(--display); font-stretch: 88%; margin-bottom: 4px; }
+  .feats span { color: var(--ink-2); font-size: 15px; }
+  .cite { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: grid; gap: 12px; }
+  .cite pre { margin: 0; padding: 14px; border-radius: 12px; background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; font: 500 14px/1.55 ui-monospace, "IBM Plex Mono", monospace; }
+  .cite-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .btn-soft { background: var(--surface-2); color: var(--ink); border-color: var(--line); min-height: 46px; font-size: 15px; }
+  .seg { display: inline-flex; background: var(--surface-2); border-radius: 12px; padding: 3px; }
+  .seg button { border: 0; background: transparent; color: var(--ink-2); padding: 8px 14px; min-height: 40px; border-radius: 9px; font: 600 14px var(--body); cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
   .band-strip { height: 14px; border-radius: 14px 4px 14px 4px; background: var(--band); margin: 6px 0 18px; }
 
   .install { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
@@ -86,7 +101,7 @@
   @media (max-width: 760px) {
     .hero .wrap { grid-template-columns: 1fr; gap: 28px; }
     .qr-card { justify-self: start; width: min(240px, 70%); }
-    .steps, .install, .team { grid-template-columns: 1fr; }
+    .steps, .install, .team, .feats { grid-template-columns: 1fr; }
     .cta .btn { flex: 1 1 auto; }
   }
   @media (prefers-reduced-motion: no-preference) {
@@ -104,7 +119,7 @@
         <span>Ameen Lab<br>South Dakota State University</span>
       </div>
       <h1>BLS Leaf Scorer</h1>
-      <p class="lead">Rate bacterial leaf streak on wheat leaves by eye, then see how the app scores the same leaf from the photo. Free, works offline, on phones and computers.</p>
+      <p class="lead">Score bacterial leaf streak on wheat leaves from a photo, or rate by eye first and see how the app scores the same leaf. Free, works offline, on phones and computers.</p>
       <div class="cta">
         <a class="btn btn-go" href="app/">Open the app</a>
         <button class="btn btn-ghost" type="button" id="shareBtn">
@@ -123,14 +138,36 @@
 </header>
 
 <main class="wrap">
+  <section aria-labelledby="see">
+    <h2 id="see">See it</h2>
+    <div class="shots" tabindex="0" aria-label="App screenshots">
+      <figure><img src="docs/screens/1-home.jpg" width="375" height="812" loading="lazy" alt="Home screen with Study mode and Scorer mode, Take photo and Gallery"><figcaption>Take a photo or pick one. Study mode or Scorer mode.</figcaption></figure>
+      <figure><img src="docs/screens/2-rate.jpg" width="375" height="812" loading="lazy" alt="Rating screen: plant ID, the 1–9 band and % diseased chips"><figcaption>Rate by eye with big, thumb-sized controls.</figcaption></figure>
+      <figure><img src="docs/screens/3-compare.jpg" width="375" height="812" loading="lazy" alt="Result: the rater's 7 next to the app's 7, with healthy, chlorotic and necrotic shares"><figcaption>Your score next to the app's, locked and saved.</figcaption></figure>
+      <figure><img src="docs/screens/4-cite.jpg" width="375" height="812" loading="lazy" alt="About page with how to cite the app"><figcaption>Version and citation built in.</figcaption></figure>
+    </div>
+  </section>
+
   <section aria-labelledby="how">
     <h2 id="how">How it works</h2>
     <ol class="steps">
-      <li><b>Photograph or pick a leaf</b><span>Take a photo, choose one from the gallery, or rate a whole set of photos one at a time.</span></li>
-      <li><b>Rate it by eye first</b><span>Tap the plant ID, a 1–9 BLS score and the % diseased. The app's score stays hidden until you lock your rating.</span></li>
-      <li><b>Compare and save</b><span>The app finds the leaf, scores it, and shows its result next to yours. Everything is saved with your name and the plant ID.</span></li>
+      <li><b>Photograph or pick a leaf</b><span>Take a photo, choose one from the gallery, or go through a whole set of photos one at a time. JPEG, PNG, WebP, TIFF and more.</span></li>
+      <li><b>Rate it by eye, or not</b><span>In <b style="display:inline;font:inherit">Study mode</b> you tap a 1–9 score and the % diseased first; the app's score stays hidden until your rating is locked. In <b style="display:inline;font:inherit">Scorer mode</b> the app scores straight away.</span></li>
+      <li><b>Compare and save</b><span>The app finds the leaf, measures healthy, chlorotic and necrotic tissue, and gives its 1–9 score. Everything is saved with your name and the plant ID.</span></li>
     </ol>
     <div class="band-strip" aria-hidden="true"></div>
+  </section>
+
+  <section aria-labelledby="why">
+    <h2 id="why">Built for field and lab</h2>
+    <ul class="feats">
+      <li><b>Finds the leaf</b><span>On a black board, or in field photos with the on-phone AI leaf finder. Draw a loop around the leaf if you want to help it.</span></li>
+      <li><b>Works offline</b><span>Install it from the browser. Scoring runs on the phone; records sync when you're back online.</span></li>
+      <li><b>For rater studies</b><span>Random photo order, hidden repeats for consistency, timing per rating, resume an interrupted set.</span></li>
+      <li><b>Team data in one Sheet</b><span>A guided setup sends everyone's ratings and photos to the team leader's Google Sheet and Drive.</span></li>
+      <li><b>Private</b><span>No accounts, no tracking. Data stays on your device unless you connect a Sheet.</span></li>
+      <li><b>Tested</b><span>Every change is checked automatically against the original R pipeline and on every photo format.</span></li>
+    </ul>
   </section>
 
   <section aria-labelledby="install">
@@ -149,6 +186,16 @@
       <div><h3>As a team</h3><p>The team leader connects a Google Sheet once (Settings → Connect a Google Sheet) and shares the team QR code. Everyone's ratings and photos then go to the leader's Sheet and Drive.</p></div>
     </div>
   </section>
+
+  <section aria-labelledby="cite">
+    <h2 id="cite">How to cite</h2>
+    <div class="cite">
+      <div class="seg" role="group" aria-label="Citation format"><button type="button" data-cite="text" aria-pressed="true">Text</button><button type="button" data-cite="bibtex" aria-pressed="false">BibTeX</button></div>
+      <pre id="citeBox" tabindex="0"></pre>
+      <div class="cite-row"><button class="btn btn-soft" type="button" id="copyCite">Copy citation</button><span class="small" id="citeNote" role="status" style="color:var(--ink-2);font-size:14px"></span></div>
+      <p style="margin:0;color:var(--ink-2);font-size:15px">Please state the app version and the scoring rules used (Settings → Scoring method). Metadata: <a href="https://github.com/tapishpwr24/BLS_Image_Analyzer/blob/HEAD/CITATION.cff">CITATION.cff</a>.</p>
+    </div>
+  </section>
 </main>
 
 <footer>
@@ -157,6 +204,9 @@
     <nav>
       <a href="app/privacy.html">Privacy</a>
       <a href="https://github.com/tapishpwr24/BLS_Image_Analyzer" rel="noopener">Source code</a>
+      <a href="https://github.com/tapishpwr24/BLS_Image_Analyzer/blob/HEAD/CHANGELOG.md" rel="noopener">What's new</a>
+      <a href="https://github.com/tapishpwr24/BLS_Image_Analyzer/issues" rel="noopener">Report a problem</a>
+      <a href="https://github.com/tapishpwr24/BLS_Image_Analyzer/blob/HEAD/LICENSE" rel="noopener">MIT licence</a>
     </nav>
   </div>
 </footer>
@@ -171,6 +221,27 @@
     var qr = window.qrcode(0, "M"); qr.addData(appUrl); qr.make();
     document.getElementById("qr").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
   } catch (e) { document.getElementById("qr").textContent = appUrl; }
+
+  // How to cite (keep in step with app.js citation())
+  var VERSION = "1.4.0", REPO = "https://github.com/tapishpwr24/BLS_Image_Analyzer", DOI = "";
+  var CITES = {
+    text: "Pawar, T. (2026). BLS Leaf Scorer (Version " + VERSION + ") [Mobile and web application]. Ameen Lab, South Dakota State University. " + (DOI ? "https://doi.org/" + DOI : REPO),
+    bibtex: "@software{pawar_bls_leaf_scorer_2026,\n  author    = {Pawar, Tapish},\n  title     = {{BLS Leaf Scorer}: a phone app for scoring bacterial leaf streak on wheat leaves},\n  year      = {2026},\n  version   = {" + VERSION + "},\n  publisher = {Ameen Lab, South Dakota State University},\n" + (DOI ? "  doi       = {" + DOI + "},\n" : "") + "  url       = {" + REPO + "}\n}"
+  };
+  var citeKind = "text", citeBox = document.getElementById("citeBox");
+  function showCite() {
+    citeBox.textContent = CITES[citeKind];
+    [].forEach.call(document.querySelectorAll("[data-cite]"), function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-cite") === citeKind)); });
+  }
+  [].forEach.call(document.querySelectorAll("[data-cite]"), function (b) {
+    b.addEventListener("click", function () { citeKind = b.getAttribute("data-cite"); showCite(); });
+  });
+  document.getElementById("copyCite").addEventListener("click", function () {
+    var note = document.getElementById("citeNote");
+    try { navigator.clipboard.writeText(CITES[citeKind]).then(function () { note.textContent = "Copied"; }, function () { note.textContent = "Select the text above to copy it"; }); }
+    catch (e) { note.textContent = "Select the text above to copy it"; }
+  });
+  showCite();
 
   var btn = document.getElementById("shareBtn"), out = document.getElementById("copied");
   if (navigator.share) document.getElementById("shareLabel").textContent = "Share";
