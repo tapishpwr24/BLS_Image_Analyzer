@@ -274,14 +274,30 @@ function skinPoints(masks, off, gw, gh, skin, h) {
  * Tested on 30 BLS_SD field photos: 29 within 20% of the Python analyzer's leaf area
  * (the earlier autoMask: 21), about 2 s on top of the image encoder on a laptop.
  */
-export async function fieldMask(h, imageData) {
+export async function fieldMask(h, imageData, opts) {
+  opts = opts || {};
   const W = h.W, H = h.H, px = imageData.data;
   const gw = Math.max(1, Math.round(W * h.k / 4)), gh = Math.max(1, Math.round(H * h.k / 4)), n = gw * gh;
   const sGrid = gh / H;   // grid cells per image pixel
+  const maxArea = opts.maxArea || tuning.maxArea;
 
-  // sky in the top third (full resolution, as in Python)
+  // A loop drawn by the rater (opts.loopPoly, image pixels): rasterised on the grid. The leaf
+  // may then fill most of the picture, starts inside the loop, and the ring just outside the
+  // loop is "not leaf", so neighbouring foliage of the same colour is left out.
+  let loopG = null;
+  if (opts.loopPoly && opts.loopPoly.length >= 3) {
+    const lc = document.createElement("canvas"); lc.width = gw; lc.height = gh;
+    const lx = lc.getContext("2d", { willReadFrequently: true });
+    lx.beginPath(); opts.loopPoly.forEach((p, i) => (i ? lx.lineTo(p.x * gw / W, p.y * sGrid) : lx.moveTo(p.x * gw / W, p.y * sGrid))); lx.closePath();
+    lx.fillStyle = "#fff"; lx.fill();
+    const la = lx.getImageData(0, 0, gw, gh).data;
+    loopG = new Uint8Array(n);
+    for (let i = 0; i < n; i++) loopG[i] = la[i * 4 + 3] > 127 ? 1 : 0;
+  }
+
+  // sky in the top third (full resolution, as in Python); not for a marked area
   let sky = 0;
-  for (let y = 0; y < Math.floor(H / 3); y++) for (let x = 0; x < W; x++) {
+  if (!loopG) for (let y = 0; y < Math.floor(H / 3); y++) for (let x = 0; x < W; x++) {
     const p = (y * W + x) * 4, r = px[p], g = px[p + 1], b = px[p + 2];
     if (b > 140 && b > r + 25 && b >= g) sky++;
   }
@@ -339,6 +355,23 @@ export async function fieldMask(h, imageData) {
     const gx = Math.min(gw - 1, Math.floor(gw * fx)), gy = Math.min(gh - 1, Math.floor(gh * fy));
     if (!notHand[gy * gw + gx]) cands.push({ gx, gy });
   }));
+  if (loopG) {
+    // inside a marked loop: start at the point deepest inside it, keep only start points
+    // inside the loop, and mark a ring just outside the loop as "not leaf"
+    const deep = gDeepest(loopG, gw, gh);
+    const inside = cands.filter((c) => loopG[c.gy * gw + c.gx]);
+    cands.length = 0;
+    cands.push({ gx: deep.x, gy: deep.y });
+    inside.forEach((c) => cands.push(c));
+    const ringOut = gDilate(loopG, gw, gh, Math.max(2, Math.round(Math.min(gw, gh) * 0.03)));
+    const outPts = [];
+    for (let i = 0; i < n; i++) if (ringOut[i] && !loopG[i]) outPts.push(i);
+    const stepO = Math.max(1, Math.floor(outPts.length / 10));
+    for (let j = 0; j < outPts.length && negs.length < 12; j += stepO) {
+      const x = outPts[j] % gw, y = (outPts[j] - x) / gw;
+      negs.push({ x: (x + 0.5) / sGrid, y: (y + 0.5) / sGrid, label: 0 });
+    }
+  }
   if (!cands.length) return null;
   const pts = cands.slice(0, 30).map((c) => ({ x: (c.gx + 0.5) / sGrid, y: (c.gy + 0.5) / sGrid, gx: c.gx, gy: c.gy }));
 
@@ -365,7 +398,7 @@ export async function fieldMask(h, imageData) {
     for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) if (masks[off + y * 256 + x] > 0) lo[y * gw + x] = 1;
     const seedI = pts[b].gy * gw + pts[b].gx;
     const m = lo[seedI] ? gConnected(lo, gw, gh, seedI) : lo;
-    const sc = pyScore(m, gw, gh, iou, skin, plantT, ringAny, hands.length > 0);
+    const sc = pyScore(m, gw, gh, iou, skin, plantT, ringAny, hands.length > 0, maxArea, loopG);
     if (sc > best.score) best = { score: sc, off, iou, b };
   }
   if (!(best.score > 0)) return null;
@@ -389,9 +422,9 @@ export async function findLeafAuto(h, imageData) {
   return autoMask(h, imageData);
 }
 
-function pyScore(m, gw, gh, iou, skin, plantT, ringAny, hasHand) {
+function pyScore(m, gw, gh, iou, skin, plantT, ringAny, hasHand, maxArea, loopG) {
   const n = gw * gh;
-  let N = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, sk = 0, pl = 0, dmin = 9, touch = false;
+  let N = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, sk = 0, pl = 0, dmin = 9, touch = false, out = 0;
   for (let i = 0; i < n; i++) {
     if (!m[i]) continue;
     const x = i % gw, y = (i - x) / gw;
@@ -399,9 +432,18 @@ function pyScore(m, gw, gh, iou, skin, plantT, ringAny, hasHand) {
     const dc = Math.hypot((y - gh / 2) / gh, (x - gw / 2) / gw);
     if (dc < dmin) dmin = dc;
     if (ringAny && ringAny[i]) touch = true;
+    if (loopG && !loopG[i]) out++;
   }
   const frac = N / n;
-  if (frac < 0.01 || frac > tuning.maxArea || N < 10) return 0;
+  if (frac < 0.01 || frac > (maxArea || tuning.maxArea) || N < 10) return 0;
+  if (loopG) {
+    // marked area: the leaf lies inside the loop; spilling out of it means foliage came along.
+    // The loop, not the photo centre, says where the leaf is.
+    const outFrac = out / N;
+    if (outFrac > 0.35) return 0;
+    dmin = 0;
+    iou *= Math.pow(1 - outFrac, 1.5);
+  }
   if (pl / N < 0.6) return 0;                                   // board, soil, clothes, sky
   const mx = sx / N, my = sy / N;
   const cxx = sxx / N - mx * mx, cyy = syy / N - my * my, cxy = sxy / N - mx * my;

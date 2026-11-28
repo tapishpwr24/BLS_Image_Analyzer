@@ -9,7 +9,7 @@
 
   var MAX_ANALYSIS_SIDE = 2048; // matches the example images (about 2048 px tall)
   var MAX_STORED_SIDE = 1600;   // photos kept on the phone and uploaded
-  var APP_VERSION = "1.2.1";
+  var APP_VERSION = "1.2.2";
   // Anonymous device count (the developer's counter, connectors/usage/Usage.gs).
   // Empty = nothing is sent. See privacy.html for exactly what is counted.
   var USAGE_URL = "https://script.google.com/macros/s/AKfycbzUnQ7eC_t816pBN90tBbGwrWDVfAyqYfQKaQmKhj63SFir5pnCnEuJ6Q7j5VnPJVGl3g/exec";
@@ -432,6 +432,7 @@
   }
   function openMarker() {
     if (!markData) return;
+    wholePhotoLeaf(markData).catch(function () {});   // start the whole-photo search while the rater draws
     var tmp = document.createElement("canvas");
     tmp.width = markData.width; tmp.height = markData.height;
     tmp.getContext("2d").putImageData(markData, 0, 0);
@@ -517,7 +518,7 @@
       if (mk !== mine) return;
       $("markerRedo").disabled = false;
       if (!step.found) {
-        $("markerHint").textContent = "No leaf found inside this loop. Draw it again, a little wider around the leaf.";
+        $("markerHint").textContent = step.reason || "No leaf found inside this loop. Draw it again around the leaf.";
         return;
       }
       mk.found = step.found;
@@ -553,17 +554,87 @@
     lx.beginPath(); m.poly.forEach(function (p, i) { if (i) lx.lineTo(p.x, p.y); else lx.moveTo(p.x, p.y); }); lx.closePath();
     lx.fillStyle = "#fff"; lx.fill();
     var la = lx.getImageData(0, 0, W, H).data;
-    return findLeafIn(crop).then(function (step) {
-      if (!step.found) return { manual: true, reason: "No leaf was found inside your loop. Mark the leaf by hand." };
-      var f = step.found, roi = new Uint8Array(W * H), labels = f.labels ? new Int32Array(W * H) : null, n = 0;
+    var loopPx = 0;
+    for (var q = 3; q < la.length; q += 4) if (la[q] > 0) loopPx++;
+    // 0) the whole-photo leaf finder (started in the background when the marker opened): if the
+    //    leaf it found lies inside the loop, that is the leaf the rater meant
+    return wholePhotoLeaf(data).then(function (a) {
+      if (a && a.roi) {
+        var tot = 0, inL = 0;
+        for (var i = 0; i < W * H; i++) if (a.roi[i]) { tot++; if (la[i * 4 + 3] > 0) inL++; }
+        if (inL >= 200 && inL / tot >= 0.85 && (!loopPx || inL / loopPx <= 0.92)) {
+          var r2 = new Uint8Array(W * H);
+          for (var j = 0; j < W * H; j++) if (a.roi[j] && la[j * 4 + 3] > 0) r2[j] = 1;
+          return { found: { roi: r2, method: "marked", points: a.points || null } };
+        }
+      }
+      return searchInLoop();
+    }, function () { return searchInLoop(); });
+
+    function searchInLoop() {
+    var cropPoly = m.poly.map(function (p) { return { x: p.x - x0, y: p.y - y0 }; });
+    var none = { manual: true, reason: "No leaf was found inside your loop. Draw the loop again around the leaf, or outline the leaf by hand." };
+    // 1) uniform background (board, paper): taken only when confident and inside the loop
+    var lf = window.BLSLeafFind ? window.BLSLeafFind.segment(crop.data, cw, ch) : null;
+    var viaBoard = null;
+    if (lf && lf.mask && lf.confident) {
+      var tot = 0, inL = 0;
+      for (var yb = 0; yb < ch; yb++) for (var xb = 0; xb < cw; xb++) {
+        if (!lf.mask[yb * cw + xb]) continue;
+        tot++; if (la[((yb + y0) * W + xb + x0) * 4 + 3] > 0) inL++;
+      }
+      if (tot && inL / tot > 0.8) viaBoard = { roi: lf.mask, labels: lf.labels, leafCount: lf.leafCount };
+    }
+    // 2) otherwise the AI leaf finder, aware of the loop: the leaf may fill most of it,
+    //    starts inside it, and the ring outside it is "not leaf" (foliage stays out)
+    var search = viaBoard ? Promise.resolve(viaBoard) : getSeg().then(function (sm) {
+      return sm.load(function (f) { busyText("Getting the leaf finder ready…", "First time only: downloading " + Math.round(f * 100) + "% of 25 MB"); })
+        .then(function () { return sm.embed(crop); })
+        .then(function (hc) { return sm.fieldMask(hc, crop, { loopPoly: cropPoly, maxArea: 0.95 }); })
+        .then(function (a) { noteFinder(null); return a && a.roi ? { roi: a.roi, points: a.points } : null; });
+    });
+    return search.then(function (f) {
+      if (!f) return none;
+      var roi = new Uint8Array(W * H), labels = f.labels ? new Int32Array(W * H) : null, n = 0;
       for (var yy = 0; yy < ch; yy++) for (var xx = 0; xx < cw; xx++) {
         var ci = yy * cw + xx, fi = (yy + y0) * W + xx + x0;
         if (f.roi[ci] && la[fi * 4 + 3] > 0) { roi[fi] = 1; n++; if (labels) labels[fi] = f.labels[ci]; }
       }
-      if (n < 200) return { manual: true, reason: "No leaf was found inside your loop. Mark the leaf by hand." };
+      if (n < 200) return none;
+      // the whole loop coming back as "leaf" means leaf and foliage were not separated
+      if (loopPx && n / loopPx > 0.92) return { manual: true, reason: "The app could not separate the leaf from the plants around it. Draw the loop closer around the leaf, or outline the leaf by hand." };
       return { found: { roi: roi, method: "marked", labels: labels, leafCount: f.leafCount,
         points: f.points ? f.points.map(function (p) { return Object.assign({}, p, { x: p.x + x0, y: p.y + y0 }); }) : null } };
+    }, function (e) {
+      noteFinder(e);
+      return { manual: true, reason: "The leaf finder couldn't run on this phone (" + (e && e.message ? e.message : "error") + "). Outline the leaf by hand." };
     });
+    }
+  }
+
+  // The whole-photo leaf finder result for a photo, computed once (and started early, while
+  // the rater draws the loop). Nothing is shown from it, so rating stays blind.
+  var wholeCache = new WeakMap();
+  function wholePhotoLeaf(data) {
+    if (wholeCache.has(data)) return wholeCache.get(data);
+    // a board or paper photo: the colour method, when confident, is quicker and exact
+    var lf = window.BLSLeafFind ? window.BLSLeafFind.segment(data.data, data.width, data.height) : null;
+    if (lf && lf.mask && lf.confident) {
+      var pb = Promise.resolve({ roi: lf.mask, labels: lf.labels, leafCount: lf.leafCount });
+      wholeCache.set(data, pb);
+      return pb;
+    }
+    var p = getSeg().then(function (sm) {
+      return sm.load(function (f) { busyText("Getting the leaf finder ready…", "First time only: downloading " + Math.round(f * 100) + "% of 25 MB"); })
+        .then(function () {
+          var cached = samCache.get(data);
+          return cached ? cached : sm.embed(data).then(function (h) { samCache.set(data, h); return h; });
+        })
+        .then(function (h) { return sm.fieldMask(h, data); });
+    });
+    wholeCache.set(data, p);
+    p.catch(function () { wholeCache.delete(data); });
+    return p;
   }
 
   function askRating(data, name) {
@@ -2955,7 +3026,8 @@
   });
 
   // Read-only hook for automated tests and troubleshooting
-  window.BLSDebug = { current: function () { return current; }, version: APP_VERSION };
+  window.BLSDebug = { current: function () { return current; }, version: APP_VERSION,
+    findInLoop: function (data, poly) { return findLeafInMark(data, { poly: poly }); } };
 
   // ---------- carry over from the former test copy at /study/ ----------
   // Same website, so this app can read what /study/ saved on this device. Done once:
