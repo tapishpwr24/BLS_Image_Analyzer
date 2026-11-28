@@ -9,7 +9,7 @@
 
   var MAX_ANALYSIS_SIDE = 2048; // matches the example images (about 2048 px tall)
   var MAX_STORED_SIDE = 1600;   // photos kept on the phone and uploaded
-  var APP_VERSION = "1.4.5";
+  var APP_VERSION = "1.4.6";
   // Anonymous device count (the developer's counter, connectors/usage/Usage.gs).
   // Empty = nothing is sent. See privacy.html for exactly what is counted.
   var USAGE_URL = "https://script.google.com/macros/s/AKfycbzUnQ7eC_t816pBN90tBbGwrWDVfAyqYfQKaQmKhj63SFir5pnCnEuJ6Q7j5VnPJVGl3g/exec";
@@ -3459,6 +3459,9 @@
   var APP_DOI = "";   // Zenodo DOI once the first release is archived, e.g. "10.5281/zenodo.1234567"
   var REPO_URL = "https://github.com/tapishpwr24/BLS_Image_Analyzer";
   var CHANGES = [
+    { v: "1.4.6", date: "29 Nov 2026", items: [
+      "The AI leaf finder now checks its candidate spots one at a time on every phone and computer. It needs far less memory (no more restarts on iPhone) and gives the same result on every device",
+      "Tested on 45 photos: the same 1–9 score as before on all 30 field photos; about half a second slower"] },
     { v: "1.4.5", date: "29 Nov 2026", items: [
       "iPhone: after a restart, the leaf finder's lighter mode now also checks the candidate spots in small groups, which needs far less memory. Leaves found this way are marked \"low-memory mode\" in the record and the data"] },
     { v: "1.4.4", date: "29 Nov 2026", items: [

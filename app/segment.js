@@ -68,15 +68,17 @@ async function encRun(feeds) { await load(); return run("enc", feeds); }
 async function decRun(feeds) { await load(); return run("dec", feeds); }
 
 /*
- * Many candidate points through the mask decoder. Its memory grows with the number of
- * candidates, so in the grouped mode (only after a restart, see GROUPED) they go in
- * groups of 4 instead of one batch of up to 30. Note: NOT identical to one batch (the
- * quantized decoder scales by the whole batch); tested on 7 field photos, 5 gave the
- * same score, 1 a slightly different %, 1 a different leaf. Default: one batch.
+ * Candidate points through the mask decoder, ONE AT A TIME on every device (since 1.4.6).
+ * A batch of up to 30 needs memory for all of them at once and made iPhones restart.
+ * The quantized decoder's output depends on the batch it is in, so one fixed way is
+ * used everywhere (same result on every phone and computer; the Python analyzer also
+ * decodes one candidate at a time). Compared on 45 test photos: same 1-9 score as the
+ * former batch on all 30 field photos, ~0.4 s slower. (Groups of 4 were rejected:
+ * one photo got a different leaf.)
  * Returns {iou_scores: {data}, pred_masks: {data}} like one run.
  */
 async function decodeCandidates(h, coords, labels, B, P) {
-  const group = GROUPED ? 4 : B;
+  const group = GROUP > 0 ? GROUP : B;
   if (group >= B) {
     return decRun({ input_points: T("float32", coords, [1, B, P, 2]), input_labels: T("int64", labels, [1, B, P]),
       image_embeddings: h.emb, image_positional_embeddings: h.pos });
@@ -135,13 +137,18 @@ async function fetchBytes(url, onBytes, expected) {
 }
 
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-// LOW_MEM (all iPhones): no ONNX Runtime memory reserve. Results are unchanged.
-// GROUPED (only after the app restarted while the finder worked, set by the app):
-// candidates decoded in small groups. Much less memory, but the quantized decoder's
-// results depend slightly on the batch, so the leaf found can differ; such records
-// are labelled "low-memory" in the data.
-let LOW_MEM = IOS, GROUPED = false;
-try { if (localStorage.getItem("bls-sam-lowmem") === "1") { LOW_MEM = true; GROUPED = true; } } catch (e) { /* ignore */ }
+// LOW_MEM (all iPhones, and any device after a restart during the finder): no ONNX
+// Runtime memory reserve. Results are unchanged. (The app also drops to one thread
+// after such a restart; that changes speed only.)
+// GROUP: candidates per decoder run. 1 on every device (see decodeCandidates).
+// GROUPED: no longer used (results never depend on the mode); kept false so records
+// made by 1.4.5's grouped mode stay the only ones labelled "low-memory".
+let LOW_MEM = IOS, GROUPED = false, GROUP = 1;
+try {
+  if (localStorage.getItem("bls-sam-lowmem") === "1") LOW_MEM = true;
+  const g = localStorage.getItem("bls-sam-group");   // for method comparisons only (0 = one batch)
+  if (g !== null) GROUP = +g;
+} catch (e) { /* ignore */ }
 export function lowMemory() { return LOW_MEM; }
 export function grouped() { return GROUPED; }
 

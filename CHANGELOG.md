@@ -2,6 +2,14 @@
 
 BLS Leaf Scorer (the app in `app/`). Versions follow `major.minor.patch`; the version is shown in the app under Settings → About.
 
+## 1.4.6 — 29 November 2026
+- **The AI leaf finder checks its candidate spots one at a time on every device** (was: one batch of up to 30). The batch needed memory for all candidates at once and made iPhones restart. The quantized decoder's output depends on the batch, so one fixed way is now used everywhere: same result on every phone and computer.
+- Compared on the 45 test photos in `_synth/check` (15 board photos are unaffected; 30 field photos use the AI finder):
+  - one at a time: same 1–9 score as the former batch on **30/30** field photos; diseased % within about 3 points; search 2.6 s vs 2.2 s on a PC
+  - groups of 4 (rejected): 28/30, one photo got a different leaf (434_(3): 0.85% → 38.4%)
+  - leaf area within 0.2 points of the Python analyzer: 19/30 for both the batch and one at a time (the app and Python already differed slightly for other reasons; Python also decodes one candidate at a time)
+- The lighter mode after a restart now only changes speed (one thread, no memory reserve), never the result, so records are no longer labelled "low-memory" (only those made with 1.4.5's grouped mode keep that label).
+
 ## 1.4.5 — 29 November 2026
 - iPhone still restarted sometimes while the AI leaf finder worked on field photos. Cause: after encoding, up to 30 candidate points go through the mask decoder in one batch; its memory grows with the batch (busy field photos give many candidates, the check photo few).
 - Decoding candidates in groups of 4 cuts that peak, but is **not** identical to one batch (the quantized decoder scales by the whole batch). On 7 field photos: 5 same score, 1 slightly different % (65.2 → 67.1, same score), 1 a different leaf (0.85% → 38.4%). So it is **not** the default: all devices, iPhones included, keep the one-batch decoder and give identical results.
