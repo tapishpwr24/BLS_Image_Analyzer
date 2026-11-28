@@ -36,3 +36,9 @@ BLS_Image_Analyzer_GitHub_test/
 __pycache__/
 *.pyc
 
+# Local test images and results, Node packages for the app checks
+_synth/
+my_results/
+node_modules/
+package-lock.json
+

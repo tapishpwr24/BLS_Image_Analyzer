@@ -1,6 +1,6 @@
 # BLS Leaf Scorer and BLS Image Analyzer
 
-[![Tests](https://github.com/tapishpwr24/BLS_Image_Analyzer/actions/workflows/tests.yml/badge.svg?branch=mobile-app)](https://github.com/tapishpwr24/BLS_Image_Analyzer/actions/workflows/tests.yml)
+[![Tests](https://github.com/tapishpwr24/BLS_Image_Analyzer/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/tapishpwr24/BLS_Image_Analyzer/actions/workflows/tests.yml)
 [![Open the app](https://img.shields.io/badge/app-open-2f8f46)](https://tapishpwr24.github.io/BLS_Image_Analyzer/app/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
@@ -12,6 +12,69 @@ Developed by **Tapish Pawar**, Ameen Lab, South Dakota State University (SDSU).
 | **BLS Leaf Scorer** (app) | Scoring leaves on a phone or computer, rater studies, team data collection | [`app/`](app/) · **<https://tapishpwr24.github.io/BLS_Image_Analyzer/app/>** |
 | **Python analyzer** | Scoring whole folders of photos; evaluating raters against the app | [`python/`](python/) |
 | **R pipeline** (original) | The first BLS Image Analyzer; reference for the scoring rules | [`BLS_Image_Analyzer.R`](BLS_Image_Analyzer.R), documented below |
+
+## Get started
+
+### Use the app (nothing to install)
+
+Open **<https://tapishpwr24.github.io/BLS_Image_Analyzer/app/>** on a phone or computer, enter your name, and take or pick a photo.
+To keep it on your phone: Android (Chrome) → menu **⋮** → **Install app**; iPhone (Safari) → **Share** → **Add to Home Screen**. After the first visit it works without internet.
+
+### Run your own copy of the app
+
+The app is plain HTML and JavaScript: no build step, no server code. Any static web server works.
+
+```bash
+git clone https://github.com/tapishpwr24/BLS_Image_Analyzer.git
+cd BLS_Image_Analyzer
+python -m http.server 8000
+```
+
+Then open <http://localhost:8000/app/>. (Opening `app/index.html` as a file does not work: the offline mode and the AI leaf finder need a web address.)
+
+**Publish your own copy** (e.g. for your lab, with your own changes): fork this repository on GitHub, then in your fork go to **Settings → Pages → Build and deployment → Deploy from a branch**, choose `main` and `/ (root)`, and save. Your copy appears at `https://<your-user-name>.github.io/BLS_Image_Analyzer/app/` after a minute.
+
+### Python analyzer (folders of photos)
+
+Python 3.10 or newer.
+
+```bash
+cd python
+python -m pip install -r requirements.txt
+python -m bls_analyzer.batch ../example_data -o ../my_results
+```
+
+Results: `my_results/results_photos.csv`, `results_samples.csv`, overlay images and `report.html`. Options and the rater-study evaluation are in [`python/README.md`](python/README.md).
+
+### R pipeline
+
+In R or RStudio, from the repository folder: `install.packages(c("magick", "openxlsx", "dplyr", "png"))`, then `source("BLS_Image_Analyzer.R")`. Details below.
+
+### Run the tests
+
+```bash
+cd python && python -m unittest discover -s tests -t . -v && cd ..   # Python analyzer
+npm install --no-save playwright && npx playwright install chromium  # once, for the app checks
+node tools/verify_engine.js                                           # app engine vs R pipeline
+python tools/make_format_fixtures.py _synth/formats && node tools/test_formats.js _synth/formats   # photo formats
+```
+
+The same checks run automatically on GitHub for every change.
+
+### Repository layout
+
+| Path | What |
+|---|---|
+| `index.html` | Landing page (the shareable link) |
+| `app/` | The app: `index.html`, `app.js` (screens), `engine.js` (scoring rules), `leaffind.js` (board leaf finder), `segment.js` + `models/slimsam/` (AI leaf finder), `tiff.js`, `store.js` (on-device storage), `connectors/` (Google Sheets etc.), `sw.js` (offline) |
+| `python/` | Python batch analyzer and rater-study evaluation, with tests |
+| `BLS_Image_Analyzer.R` | Original R pipeline |
+| `example_data/`, `example_output/` | Three example leaves and the R pipeline's results for them |
+| `tools/` | Test scripts |
+| `docs/` | Scoring method and screenshots |
+| `study/` | Old test address; forwards to `app/` |
+
+Questions, problems or ideas: [open an issue](https://github.com/tapishpwr24/BLS_Image_Analyzer/issues).
 
 ## BLS Leaf Scorer (app)
 
