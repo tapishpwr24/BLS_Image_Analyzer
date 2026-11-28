@@ -14,14 +14,64 @@
 
 const BASE = new URL("./", import.meta.url);
 const MODEL_DIR = new URL("models/slimsam/", BASE).href;
-const ORT_DIR = new URL("vendor/ort/", BASE).href;
 const SIZE = 1024;
 const MEAN = [0.485, 0.456, 0.406];
 const STD = [0.229, 0.224, 0.225];
 
-let ort = null;
+// The model runs in sam-worker.js. Ending that worker gives all of its memory
+// back, which iPhones need: they close a web app that holds a lot of memory
+// while the camera or photo picker is open (the app then restarted at the splash).
+let worker = null;
 let sessions = null;
 let loading = null;
+let nThreads = 0;
+let everLoaded = false;
+let pending = 0, releaseWhenIdle = false;
+const calls = new Map();
+let nextId = 1;
+
+// stands in for ort.Tensor: plain data that can be posted to the worker
+function T(type, data, dims) { return { type, data, dims }; }
+const ort = { Tensor: function (type, data, dims) { return T(type, data, dims); } };
+
+function call(msg, transfer) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    calls.set(id, { resolve, reject });
+    worker.postMessage(Object.assign({ id }, msg), transfer || []);
+  });
+}
+function onMessage(ev) {
+  const m = ev.data, c = calls.get(m.id);
+  if (!c) return;
+  calls.delete(m.id);
+  if (m.ok) c.resolve(m); else c.reject(new Error(m.error));
+}
+function busy(p) {
+  pending++;
+  return p.finally(() => {
+    pending--;
+    if (!pending && releaseWhenIdle) release();
+  });
+}
+function run(which, feeds) {
+  return busy(call({ type: "run", which, feeds }).then((m) => m.outputs));
+}
+// Used by every model call: loads the model again if it was released in between
+async function encRun(feeds) { await load(); return run("enc", feeds); }
+async function decRun(feeds) { await load(); return run("dec", feeds); }
+
+/* End the worker and free the model's memory. Loaded again (from the cache) when next needed. */
+export function release() {
+  if (!worker) return;
+  if (pending) { releaseWhenIdle = true; return; }
+  releaseWhenIdle = false;
+  worker.terminate();
+  worker = null; sessions = null; loading = null;
+  calls.forEach((c) => c.reject(new Error("released")));
+  calls.clear();
+}
+export function wasLoaded() { return everLoaded; }
 
 // Download with progress so the first use can show "Downloading leaf finder… 40%".
 // Chunks are collected and joined at the end: the server's content-length can be
@@ -51,19 +101,19 @@ async function fetchBytes(url, onBytes, expected) {
 }
 
 export function isLoaded() { return !!sessions; }
-export function threads() { return ort ? ort.env.wasm.numThreads : 0; }
+export function threads() { return nThreads; }
 
 export function load(onProgress) {
   if (sessions) return Promise.resolve();
   if (loading) return loading;
   loading = (async () => {
-    ort = await import(ORT_DIR + "ort.wasm.min.mjs");
-    ort.env.wasm.wasmPaths = ORT_DIR;
     // Threads need a cross-origin isolated page; otherwise run single-threaded.
     // After a failure the app sets bls-sam-threads=1 so the next try is single-threaded.
+    // (iPhones keep their threads: the app frees the model before the camera or photo
+    // picker opens, which is what stops iOS from closing the app.)
     let single = false;
     try { single = localStorage.getItem("bls-sam-threads") === "1"; } catch (e) { /* ignore */ }
-    ort.env.wasm.numThreads = self.crossOriginIsolated && !single ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
+    const want = self.crossOriginIsolated && !single ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
     const sizes = [8882165, 4903810];  // encoder, decoder (for a smooth progress bar)
     const done = [0, 0];
     const report = () => onProgress && onProgress((done[0] + done[1]) / (sizes[0] + sizes[1]));
@@ -71,12 +121,14 @@ export function load(onProgress) {
       fetchBytes(MODEL_DIR + "vision_encoder_quantized.onnx", (g) => { done[0] = g; report(); }, sizes[0]),
       fetchBytes(MODEL_DIR + "prompt_encoder_mask_decoder_quantized.onnx", (g) => { done[1] = g; report(); }, sizes[1])
     ]);
-    const opts = { executionProviders: ["wasm"], graphOptimizationLevel: "all" };
-    sessions = {
-      enc: await ort.InferenceSession.create(encBytes, opts),
-      dec: await ort.InferenceSession.create(decBytes, opts)
-    };
-  })().catch((e) => { loading = null; throw e; });
+    worker = new Worker(new URL("sam-worker.js", BASE), { type: "module" });
+    worker.onmessage = onMessage;
+    worker.onerror = (e) => { calls.forEach((c) => c.reject(new Error(e.message || "The leaf finder stopped"))); calls.clear(); };
+    const m = await busy(call({ type: "load", enc: encBytes.buffer, dec: decBytes.buffer, threads: want }, [encBytes.buffer, decBytes.buffer]));
+    nThreads = m.threads;
+    sessions = { enc: { run: (f) => run("enc", f) }, dec: { run: (f) => run("dec", f) } };
+    everLoaded = true;
+  })().catch((e) => { loading = null; if (worker) { worker.terminate(); worker = null; } throw e; });
   return loading;
 }
 
@@ -105,7 +157,7 @@ export async function embed(imageData) {
       input[2 * plane + o] = (px[p + 2] / 255 - MEAN[2]) / STD[2];
     }
   }
-  const out = await sessions.enc.run({ pixel_values: new ort.Tensor("float32", input, [1, 3, SIZE, SIZE]) });
+  const out = await encRun({ pixel_values: new ort.Tensor("float32", input, [1, 3, SIZE, SIZE]) });
   return { W, H, k, emb: out.image_embeddings, pos: out.image_positional_embeddings };
 }
 
@@ -119,7 +171,7 @@ export async function mask(h, points) {
   const coords = new Float32Array(n * 2);
   const labels = new BigInt64Array(n);
   points.forEach((p, i) => { coords[2 * i] = p.x * h.k; coords[2 * i + 1] = p.y * h.k; labels[i] = BigInt(p.label); });
-  const out = await sessions.dec.run({
+  const out = await decRun({
     input_points: new ort.Tensor("float32", coords, [1, 1, n, 2]),
     input_labels: new ort.Tensor("int64", labels, [1, 1, n]),
     image_embeddings: h.emb,
@@ -188,7 +240,7 @@ export async function autoMask(h, imageData) {
   const B = pts.length;
   const coords = new Float32Array(B * 2);
   pts.forEach((p, i) => { coords[2 * i] = p.x * h.k; coords[2 * i + 1] = p.y * h.k; });
-  const out = await sessions.dec.run({
+  const out = await decRun({
     input_points: new ort.Tensor("float32", coords, [1, B, 1, 2]),
     input_labels: new ort.Tensor("int64", new BigInt64Array(B).fill(1n), [1, B, 1]),
     image_embeddings: h.emb,
@@ -215,7 +267,7 @@ export async function autoMask(h, imageData) {
       const all = [pos].concat(negs);
       const c2 = new Float32Array(all.length * 2), l2 = new BigInt64Array(all.length);
       all.forEach((p, i) => { c2[2 * i] = p.x * h.k; c2[2 * i + 1] = p.y * h.k; l2[i] = BigInt(p.label); });
-      const o2 = await sessions.dec.run({
+      const o2 = await decRun({
         input_points: new ort.Tensor("float32", c2, [1, 1, all.length, 2]),
         input_labels: new ort.Tensor("int64", l2, [1, 1, all.length]),
         image_embeddings: h.emb,
@@ -381,7 +433,7 @@ export async function fieldMask(h, imageData, opts) {
   pts.forEach((p, b) => {
     [p].concat(negs).forEach((q, j) => { const o = b * P + j; coords[2 * o] = q.x * h.k; coords[2 * o + 1] = q.y * h.k; labels[o] = BigInt(j === 0 ? 1 : 0); });
   });
-  const out = await sessions.dec.run({
+  const out = await decRun({
     input_points: new ort.Tensor("float32", coords, [1, B, P, 2]),
     input_labels: new ort.Tensor("int64", labels, [1, B, P]),
     image_embeddings: h.emb,

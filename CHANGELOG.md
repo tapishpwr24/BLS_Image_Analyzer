@@ -2,6 +2,11 @@
 
 BLS Leaf Scorer (the app in `app/`). Versions follow `major.minor.patch`; the version is shown in the app under Settings → About.
 
+## 1.4.2 — 29 November 2026
+- **iPhone fix:** after the AI leaf finder had been used (e.g. Settings → Check the leaf finder), choosing a photo from the gallery or opening the camera restarted the app at the splash screen. iOS closes a web app that holds a lot of memory while the photo picker or camera is in front, and the leaf finder's memory could not be freed. It now runs in its own worker (`sam-worker.js`) that the app shuts down on iPhone before the picker or camera opens (all memory freed) and restarts from the offline copy in under a second when needed.
+- **Faster leaf finding:** the leaf finder starts as soon as a photo is picked, and in Study mode it finds the leaf in the background while the rater is rating (nothing is shown, so the rating stays blind). After a typical rating the app's result appears about 1 s after Lock instead of 7–8 s. Results are identical.
+- Full-size decoded photos are freed as soon as they are scaled down.
+
 ## 1.4.1 — 28 November 2026
 - Example plot sheet to start from, in Settings → Plot list: Excel (Plot list, How to use, Example results sheets) or CSV. Made by `tools/make_plot_list_example.py`.
 - Plot lists load straight from Excel (.xlsx) as well as CSV.

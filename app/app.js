@@ -9,7 +9,7 @@
 
   var MAX_ANALYSIS_SIDE = 2048; // matches the example images (about 2048 px tall)
   var MAX_STORED_SIDE = 1600;   // photos kept on the phone and uploaded
-  var APP_VERSION = "1.4.1";
+  var APP_VERSION = "1.4.2";
   // Anonymous device count (the developer's counter, connectors/usage/Usage.gs).
   // Empty = nothing is sent. See privacy.html for exactly what is counted.
   var USAGE_URL = "https://script.google.com/macros/s/AKfycbzUnQ7eC_t816pBN90tBbGwrWDVfAyqYfQKaQmKhj63SFir5pnCnEuJ6Q7j5VnPJVGl3g/exec";
@@ -179,6 +179,9 @@
     var ctx = c.getContext("2d", { willReadFrequently: true });
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(src, 0, 0, cw, ch);
+    // free the full-size decoded photo now (a 48 MP iPhone photo is ~190 MB)
+    if (typeof ImageBitmap !== "undefined" && src instanceof ImageBitmap) src.close();
+    else if (src instanceof HTMLCanvasElement) { src.width = 0; src.height = 0; }
     return ctx.getImageData(0, 0, cw, ch);
   }
 
@@ -247,6 +250,7 @@
 
   function handleFile(blob, name, isSample, asExample, append) {
     var appending = !!(append && current);
+    if (!isSample && !asExample) prewarmLeafFinder();
     // Study mode: the rater scores the original photo before the app scores it
     var blindNow = !!settings.blind && !isSample && !asExample && !appending;
     if (appending) $("busy").hidden = false; else analyzeState("busy");
@@ -258,6 +262,8 @@
       decode(blob).then(function (bmp) {
         var data = toImageData(bmp, MAX_ANALYSIS_SIDE);
         if (!blindNow) return scorePhoto(data);
+        // while the rater scores the leaf, the leaf finder prepares this photo in the background
+        setTimeout(function () { precomputeLeaf(data); }, 400);
         return askRating(data, name).then(function (locked) {
           if (!locked) return;
           analyzeState("busy");
@@ -769,7 +775,7 @@
     }
     return a;
   }
-  $("batchInput").addEventListener("click", function () { userActed = true; });
+  $("batchInput").addEventListener("click", function () { userActed = true; freeLeafFinder(); });
   var Sets = window.BLSStore.Sets;
 
   // Hidden repeats: a share of the set comes back later, unannounced, so each rater's
@@ -929,14 +935,21 @@
     // Background only partly uniform or the piece is not leaf-shaped: the AI leaf finder
     // decides, and the background result is kept as the fallback (as in the Python analyzer)
     return getSeg().then(function (m) {
-      if (!m.isLoaded()) busyText("Getting the leaf finder ready…", "First time only: downloading about 25 MB, then it works offline");
-      return m.load(function (f) { busyText("Getting the leaf finder ready…", "First time only: downloading " + Math.round(f * 100) + "% of 25 MB"); })
+      // already downloaded on this phone: it only needs starting (from the offline copy)
+      var known = settings.finderOk || (m.wasLoaded && m.wasLoaded());
+      if (!m.isLoaded()) busyText(known ? "Starting the leaf finder…" : "Getting the leaf finder ready…",
+        known ? "A second or two" : "First time only: downloading about 25 MB, then it works offline");
+      return m.load(function (f) { if (!known) busyText("Getting the leaf finder ready…", "First time only: downloading " + Math.round(f * 100) + "% of 25 MB"); })
         .then(function () {
           busyText("Finding the leaf…", "The AI leaf finder is separating the leaf from the background");
+          var fresh = function () { return m.embed(data).then(function (h) { samCache.set(data, h); return h; }); };
           var cached = samCache.get(data);
-          return cached ? cached : m.embed(data).then(function (h) { samCache.set(data, h); return h; });
+          return cached ? Promise.resolve(cached).catch(fresh) : fresh();
         })
-        .then(function (h) { return m.findLeafAuto(h, data); });
+        .then(function (h) {
+          var pre = autoCache.get(data);   // already searched while the rater was rating
+          return pre ? pre.catch(function () { return m.findLeafAuto(h, data); }) : m.findLeafAuto(h, data);
+        });
     }).then(function (a) {
       if (a) { noteFinder(null); return { found: { roi: a.roi, method: "auto", points: a.points || [a.point] } }; }
       if (bgFound) return { found: bgFound };
@@ -1008,8 +1021,46 @@
 
   var userActed = false;   // once true, the app never reloads itself
   ["camInput", "fileInput", "secInput"].forEach(function (id) {
-    $(id).addEventListener("click", function () { userActed = true; });
+    $(id).addEventListener("click", function () { userActed = true; freeLeafFinder(); });
   });
+  // iPhones close a web app that holds a lot of memory while the camera, the photo
+  // picker or another app is in front, and the app then restarts at the splash.
+  // So on iPhone the AI leaf finder is shut down (all its memory freed) before that
+  // happens; it starts again from the cached files when the next photo needs it.
+  var IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  function freeLeafFinder() {
+    if (IS_IOS && segModule && segModule.release) segModule.release();
+  }
+  // As soon as a photo is chosen, start the leaf finder in the background (if it has
+  // worked on this phone before), so it is ready by the time it is needed: while the
+  // photo is opened and, in Study mode, while the rater scores the leaf.
+  // Study mode: encode the photo for the AI leaf finder while the rater is rating, so
+  // its result is (nearly) instant after Lock. Board/cropped photos don't need it.
+  // Nothing is shown, so the rating stays blind.
+  function precomputeLeaf(data) {
+    if (!settings.finderOk || samCache.get(data) || isCroppedLeaf(data)) return;
+    var lf = window.BLSLeafFind ? window.BLSLeafFind.segment(data.data, data.width, data.height) : null;
+    if (lf && lf.mask && lf.confident) return;
+    getSeg().then(function (m) {
+      return m.load().then(function () {
+        if (samCache.get(data)) return;
+        var p = m.embed(data);
+        samCache.set(data, p);
+        p.then(function (h) {
+          samCache.set(data, h);
+          var a = m.findLeafAuto(h, data);   // the leaf search itself, also done before Lock
+          autoCache.set(data, a);
+          a.catch(function () { autoCache.delete(data); });
+        }, function () { samCache.delete(data); });
+      });
+    }).catch(function () { /* the real use reports problems */ });
+  }
+  function prewarmLeafFinder() {
+    if (!settings.finderOk && !(segModule && segModule.wasLoaded && segModule.wasLoaded())) return;
+    getSeg().then(function (m) { if (!m.isLoaded()) return m.load(); }).catch(function () { /* the real use reports problems */ });
+  }
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") freeLeafFinder(); });
+  window.addEventListener("pagehide", freeLeafFinder);
   // Where the last single leaf came from, so "Next leaf" and "Retake" open the same place
   var lastSource = "camInput";
   function openLastSource() { $(lastSource).click(); }
@@ -2038,6 +2089,7 @@
   var tr = null;
   var segModule = null;
   var samCache = new WeakMap();   // imageData -> image embedding, so re-opening is instant
+  var autoCache = new WeakMap();  // imageData -> automatic leaf search (Study mode: done while rating)
 
   function segLabel(v) {
     return { "marked": "Found inside the area the rater marked", "background": "Separated from the background automatically", "board": "Separated from the board automatically", "whole photo": "Whole photo (already cropped)", "auto": "Found automatically", "auto + taps": "Found automatically, corrected by taps",
@@ -2109,7 +2161,7 @@
     updateTraceButtons();
     traceBusy("Starting the leaf finder…");
     return getSeg().then(function (m) {
-      if (!m.isLoaded()) traceBusy("Downloading the leaf finder (first time only)…");
+      if (!m.isLoaded()) traceBusy(m.wasLoaded && m.wasLoaded() ? "Starting the leaf finder…" : "Downloading the leaf finder (first time only)…");
       return m.load(function (f) { if (tr === mine) traceBusy("Downloading the leaf finder (first time only)… " + Math.round(f * 100) + "%"); }).then(function () { return m; });
     }).then(function (m) {
       var cached = samCache.get(mine.imageData);
@@ -2139,7 +2191,7 @@
     traceHint("Finding the leaf edges…");
     traceBusy("Starting the leaf finder…");
     getSeg().then(function (m) {
-      if (!m.isLoaded()) traceBusy("Downloading the leaf finder (first time only)…");
+      if (!m.isLoaded()) traceBusy(m.wasLoaded && m.wasLoaded() ? "Starting the leaf finder…" : "Downloading the leaf finder (first time only)…");
       return m.load(function (f) { if (tr === mine) traceBusy("Downloading the leaf finder (first time only)… " + Math.round(f * 100) + "%"); }).then(function () { return m; });
     }).then(function (m) {
       if (tr !== mine) return null;
@@ -3290,6 +3342,9 @@
   var APP_DOI = "";   // Zenodo DOI once the first release is archived, e.g. "10.5281/zenodo.1234567"
   var REPO_URL = "https://github.com/tapishpwr24/BLS_Image_Analyzer";
   var CHANGES = [
+    { v: "1.4.2", date: "29 Nov 2026", items: [
+      "iPhone: choosing a photo from the gallery or taking one no longer restarts the app after the leaf finder has been used",
+      "The leaf finder uses less memory on iPhone and starts again by itself when needed"] },
     { v: "1.4.1", date: "28 Nov 2026", items: [
       "Example plot sheet (Excel or CSV) to start from: Settings → Plot list",
       "Plot lists can be loaded straight from Excel (.xlsx), and can include who rates each plot and plot notes"] },

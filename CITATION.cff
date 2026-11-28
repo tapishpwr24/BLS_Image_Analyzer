@@ -11,8 +11,8 @@ authors:
     given-names: "Gazala"
     affiliation: "South Dakota State University"
 
-version: "1.4.1"
-date-released: "2026-11-28"
+version: "1.4.2"
+date-released: "2026-11-29"
 
 abstract: >-
   BLS Leaf Scorer is a free web application for phones and computers
