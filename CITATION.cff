@@ -7,6 +7,9 @@ authors:
   - family-names: "Pawar"
     given-names: "Tapish"
     affiliation: "Ameen Lab, South Dakota State University"
+  - family-names: "Ameen"
+    given-names: "Gazala"
+    affiliation: "South Dakota State University"
 
 version: "1.4.0"
 date-released: "2026-11-28"

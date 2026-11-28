@@ -3260,11 +3260,11 @@
   function citation(kind) {
     var year = "2026";
     if (kind === "bibtex") {
-      return "@software{pawar_bls_leaf_scorer_" + year + ",\n  author    = {Pawar, Tapish},\n  title     = {{BLS Leaf Scorer}: a phone app for scoring bacterial leaf streak on wheat leaves},\n" +
+      return "@software{pawar_bls_leaf_scorer_" + year + ",\n  author    = {Pawar, Tapish and Ameen, Gazala},\n  title     = {{BLS Leaf Scorer}: a phone app for scoring bacterial leaf streak on wheat leaves},\n" +
         "  year      = {" + year + "},\n  version   = {" + APP_VERSION + "},\n  publisher = {Ameen Lab, South Dakota State University},\n" +
         (APP_DOI ? "  doi       = {" + APP_DOI + "},\n" : "") + "  url       = {" + REPO_URL + "}\n}";
     }
-    return "Pawar, T. (" + year + "). BLS Leaf Scorer (Version " + APP_VERSION + ") [Mobile and web application]. Ameen Lab, South Dakota State University. " +
+    return "Pawar, T., & Ameen, G. (" + year + "). BLS Leaf Scorer (Version " + APP_VERSION + ") [Mobile and web application]. Ameen Lab, South Dakota State University. " +
       (APP_DOI ? "https://doi.org/" + APP_DOI : REPO_URL);
   }
   var citeKind = "text";
