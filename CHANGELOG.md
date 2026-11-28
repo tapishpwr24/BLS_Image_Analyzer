@@ -2,6 +2,11 @@
 
 BLS Leaf Scorer (the app in `app/`). Versions follow `major.minor.patch`; the version is shown in the app under Settings → About.
 
+## 1.4.3 — 29 November 2026
+- **iPhone fix (the real cause):** since 1.4.0 the Gallery and photo-set buttons listed HEIC among the accepted types, so the iPhone handed over its original HEIC photos instead of converting them to JPEG; decoding those in Safari takes far more memory and the app restarted at the splash. On iPhone/iPad these buttons ask for JPEG/PNG again, exactly as before 1.4.0 (other devices keep the full format list).
+- iPhone: the leaf finder is no longer started while a photo is being opened.
+- Flight recorder: the app notes which step a photo is at (on the phone only). If it restarts in the middle, the next start says at which step and with what photo (type, size, pixel size), also in Settings → This phone.
+
 ## 1.4.2 — 29 November 2026
 - **iPhone fix:** after the AI leaf finder had been used (e.g. Settings → Check the leaf finder), choosing a photo from the gallery or opening the camera restarted the app at the splash screen. iOS closes a web app that holds a lot of memory while the photo picker or camera is in front, and the leaf finder's memory could not be freed. It now runs in its own worker (`sam-worker.js`) that the app shuts down on iPhone before the picker or camera opens (all memory freed) and restarts from the offline copy in under a second when needed.
 - **Faster leaf finding:** the leaf finder starts as soon as a photo is picked, and in Study mode it finds the leaf in the background while the rater is rating (nothing is shown, so the rating stays blind). After a typical rating the app's result appears about 1 s after Lock instead of 7–8 s. Results are identical.

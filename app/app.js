@@ -9,7 +9,7 @@
 
   var MAX_ANALYSIS_SIDE = 2048; // matches the example images (about 2048 px tall)
   var MAX_STORED_SIDE = 1600;   // photos kept on the phone and uploaded
-  var APP_VERSION = "1.4.2";
+  var APP_VERSION = "1.4.3";
   // Anonymous device count (the developer's counter, connectors/usage/Usage.gs).
   // Empty = nothing is sent. See privacy.html for exactly what is counted.
   var USAGE_URL = "https://script.google.com/macros/s/AKfycbzUnQ7eC_t816pBN90tBbGwrWDVfAyqYfQKaQmKhj63SFir5pnCnEuJ6Q7j5VnPJVGl3g/exec";
@@ -258,10 +258,13 @@
     if (!appending) window.scrollTo(0, 0);
     if (!appending) pendingRating = null;
     // Let the spinner paint before the pixel loop runs
+    if (!isSample && !asExample) trace("opening", { type: blob.type || (name.split(".").pop() || "").toLowerCase(), size: (blob.size / 1048576).toFixed(1) + " MB" });
     setTimeout(function () {
       decode(blob).then(function (bmp) {
+        if (!isSample && !asExample) trace("scaling", { dims: bmp.width + "×" + bmp.height });
         var data = toImageData(bmp, MAX_ANALYSIS_SIDE);
         if (!blindNow) return scorePhoto(data);
+        trace(null);   // waiting for the rater: nothing in progress
         // while the rater scores the leaf, the leaf finder prepares this photo in the background
         setTimeout(function () { precomputeLeaf(data); }, 400);
         return askRating(data, name).then(function (locked) {
@@ -270,7 +273,8 @@
           window.scrollTo(0, 0);
           return new Promise(function (res) { setTimeout(res, 30); }).then(function () { return scorePhoto(data); });
         });
-      }).catch(function (e) {
+      }).then(function () { trace(null); }, function (e) {
+        trace(null);
         $("busy").hidden = true;
         if (appending) { toast("That photo could not be read. Try again."); return; }
         $("errorText").textContent = (e && e.message) || "The photo could not be read. Try again.";
@@ -293,6 +297,7 @@
             if (pendingRating) { pendingRating = null; toast("Rating not saved: the leaf was not marked."); if (batch.active) nextInQueue(); }
             return;
           }
+          if (!isSample && !asExample) trace("scoring");
           var sec = analyzeSection({ name: name, imageData: data }, found);
           if (!sec.result.ok) {
             if (appending) { toast(sec.result.message); return; }
@@ -775,7 +780,7 @@
     }
     return a;
   }
-  $("batchInput").addEventListener("click", function () { userActed = true; freeLeafFinder(); });
+  $("batchInput").addEventListener("click", function () { userActed = true; freeLeafFinder(); trace("picker", { input: "batchInput" }); });
   var Sets = window.BLSStore.Sets;
 
   // Hidden repeats: a share of the set comes back later, unannounced, so each rater's
@@ -812,6 +817,7 @@
       if (k >= files.length) return startSet(items);
       var f = files[k++];
       busyText("Preparing your set…", "Photo " + k + " of " + files.length + ". Kept on this phone until the set is done.");
+      trace("opening", { type: f.type || "", size: (f.size / 1048576).toFixed(1) + " MB", set: k + " of " + files.length });
       decode(f).then(function (bmp) {
         return canvasBlob(toImageData(bmp, MAX_ANALYSIS_SIDE), MAX_ANALYSIS_SIDE);
       }).then(function (blob) { items.push({ name: f.name || ("photo-" + k + ".jpg"), blob: blob, repeat: false }); },
@@ -820,6 +826,7 @@
     })();
   });
   function startSet(items) {
+    trace(null);
     if (!items.length) { analyzeState("capture"); toast("None of these photos could be opened"); return; }
     var full = addHiddenRepeats(items);
     var meta = { total: full.length, next: 0, done: 0, rater: settings.rater || "", startedAt: new Date().toISOString() };
@@ -937,11 +944,13 @@
     return getSeg().then(function (m) {
       // already downloaded on this phone: it only needs starting (from the offline copy)
       var known = settings.finderOk || (m.wasLoaded && m.wasLoaded());
+      trace("finder");
       if (!m.isLoaded()) busyText(known ? "Starting the leaf finder…" : "Getting the leaf finder ready…",
         known ? "A second or two" : "First time only: downloading about 25 MB, then it works offline");
       return m.load(function (f) { if (!known) busyText("Getting the leaf finder ready…", "First time only: downloading " + Math.round(f * 100) + "% of 25 MB"); })
         .then(function () {
           busyText("Finding the leaf…", "The AI leaf finder is separating the leaf from the background");
+          trace("searching");
           var fresh = function () { return m.embed(data).then(function (h) { samCache.set(data, h); return h; }); };
           var cached = samCache.get(data);
           return cached ? Promise.resolve(cached).catch(fresh) : fresh();
@@ -1021,13 +1030,54 @@
 
   var userActed = false;   // once true, the app never reloads itself
   ["camInput", "fileInput", "secInput"].forEach(function (id) {
-    $(id).addEventListener("click", function () { userActed = true; freeLeafFinder(); });
+    $(id).addEventListener("click", function () { userActed = true; freeLeafFinder(); trace("picker", { input: id }); });
+    // closing the picker without choosing a photo: nothing in progress
+    $(id).addEventListener("cancel", function () { trace(null); });
+  });
+  // Back from the picker and nothing was chosen (not every Safari sends "cancel")
+  window.addEventListener("focus", function () {
+    setTimeout(function () {
+      try { if ((JSON.parse(localStorage.getItem("bls-trace") || "{}")).step === "picker") trace(null); } catch (e) { /* ignore */ }
+    }, 4000);
   });
   // iPhones close a web app that holds a lot of memory while the camera, the photo
   // picker or another app is in front, and the app then restarts at the splash.
   // So on iPhone the AI leaf finder is shut down (all its memory freed) before that
   // happens; it starts again from the cached files when the next photo needs it.
   var IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  // iPhone/iPad: ask only for JPEG/PNG, as before 1.4.0. The iPhone then converts its
+  // HEIC photos to JPEG when they are picked. Listing HEIC made it hand over the
+  // original HEIC, which Safari decodes with far more memory and the app restarted.
+  if (IS_IOS) { $("fileInput").accept = "image/jpeg,image/png"; $("batchInput").accept = "image/jpeg,image/png"; }
+
+  // ---------- flight recorder ----------
+  // Notes the step a photo is at (kept on the phone only). If the app restarts in the
+  // middle, the next start says at which step and with what photo, so it can be fixed.
+  function trace(step, extra) {
+    try {
+      var t = step ? JSON.parse(localStorage.getItem("bls-trace") || "{}") : {};
+      if (!step) { localStorage.removeItem("bls-trace"); return; }
+      t.step = step; t.at = new Date().toISOString(); t.v = APP_VERSION;
+      if (extra) Object.keys(extra).forEach(function (k) { t[k] = extra[k]; });
+      localStorage.setItem("bls-trace", JSON.stringify(t));
+    } catch (e) { /* storage blocked: no recorder */ }
+  }
+  var lastRestart = null;
+  (function () {
+    try {
+      var t = JSON.parse(localStorage.getItem("bls-trace") || "null");
+      localStorage.removeItem("bls-trace");
+      if (!t || !t.step || Date.now() - new Date(t.at) > 30 * 60e3) return;
+      lastRestart = t;
+      localStorage.setItem("bls-last-restart", JSON.stringify(t));
+    } catch (e) { /* ignore */ }
+  })();
+  function restartText(t) {
+    var steps = { picker: "the photo picker or camera was open", opening: "the photo was being opened", scaling: "the photo was being scaled down",
+      finder: "the leaf finder was starting", searching: "the leaf finder was searching", scoring: "the leaf was being scored" };
+    return "The app restarted while " + (steps[t.step] || t.step) + (t.type || t.size ? " (" + [t.type, t.size, t.dims].filter(Boolean).join(", ") + ")" : "") + ", app " + t.v + ".";
+  }
+  if (lastRestart) setTimeout(function () { toast(restartText(lastRestart) + " Details in Settings → This phone."); }, 2500);
   function freeLeafFinder() {
     if (IS_IOS && segModule && segModule.release) segModule.release();
   }
@@ -1056,6 +1106,7 @@
     }).catch(function () { /* the real use reports problems */ });
   }
   function prewarmLeafFinder() {
+    if (IS_IOS) return;   // iPhone: never while a photo is being opened (memory peaks would add up)
     if (!settings.finderOk && !(segModule && segModule.wasLoaded && segModule.wasLoaded())) return;
     getSeg().then(function (m) { if (!m.isLoaded()) return m.load(); }).catch(function () { /* the real use reports problems */ });
   }
@@ -3207,6 +3258,10 @@
     lines.push(isInstalled() ? "✓ Installed as an app" : "Running in the browser. Install it from the Analyze tab for offline use.");
     lines.push(navigator.onLine === false ? "Offline: records will sync when you're back online" : "Online");
     lines.push("App version " + APP_VERSION + " · engine " + E.VERSION);
+    try {
+      var lr = JSON.parse(localStorage.getItem("bls-last-restart") || "null");
+      if (lr) lines.push("⚠ " + restartText(lr) + " (" + new Date(lr.at).toLocaleString() + ")");
+    } catch (e) { /* ignore */ }
     lines.push(settings.finderOk ? "✓ AI leaf finder worked on this phone" : settings.finderError ? "✗ AI leaf finder failed last time: " + settings.finderError : "AI leaf finder not used yet. Tap Check the leaf finder.");
     var box = $("phoneInfo");
     var paint = function () { box.innerHTML = lines.map(function (l) { return "<span>" + esc(l) + "</span>"; }).join(""); };
@@ -3342,6 +3397,9 @@
   var APP_DOI = "";   // Zenodo DOI once the first release is archived, e.g. "10.5281/zenodo.1234567"
   var REPO_URL = "https://github.com/tapishpwr24/BLS_Image_Analyzer";
   var CHANGES = [
+    { v: "1.4.3", date: "29 Nov 2026", items: [
+      "iPhone: the Gallery hands photos over as JPEG again (as before 1.4.0), which stops the app restarting after a photo is picked",
+      "If the app ever restarts while a photo is being handled, it now says at which step (Settings → This phone)"] },
     { v: "1.4.2", date: "29 Nov 2026", items: [
       "iPhone: choosing a photo from the gallery or taking one no longer restarts the app after the leaf finder has been used",
       "The leaf finder uses less memory on iPhone and starts again by itself when needed"] },
