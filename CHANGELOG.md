@@ -2,6 +2,12 @@
 
 BLS Leaf Scorer (the app in `app/`). Versions follow `major.minor.patch`; the version is shown in the app under Settings → About.
 
+## 1.4.5 — 29 November 2026
+- iPhone still restarted sometimes while the AI leaf finder worked on field photos. Cause: after encoding, up to 30 candidate points go through the mask decoder in one batch; its memory grows with the batch (busy field photos give many candidates, the check photo few).
+- Decoding candidates in groups of 4 cuts that peak, but is **not** identical to one batch (the quantized decoder scales by the whole batch). On 7 field photos: 5 same score, 1 slightly different % (65.2 → 67.1, same score), 1 a different leaf (0.85% → 38.4%). So it is **not** the default: all devices, iPhones included, keep the one-batch decoder and give identical results.
+- Grouping is used only in the lighter mode that switches on after the app restarted while the leaf finder worked. Records found that way are labelled: Segmentation = "auto (low-memory)" in the data, "(low-memory mode)" in the app, so they can be checked or left out.
+- Fix found while testing: the low-memory label could fail with "m is not defined"; corrected before release.
+
 ## 1.4.4 — 29 November 2026
 - iPhone still restarted while the AI leaf finder worked on the user's own photos (the built-in check photo, 900×1600, worked: 3.8 s with 4 threads). Less memory on iPhone:
   - photos are decoded straight at the analysis size (long side 2048) instead of full camera size first (48–190 MB saved for 12–48 MP photos); tested: same score, mean pixel difference 0.1/255

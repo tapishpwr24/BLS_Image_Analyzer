@@ -67,6 +67,34 @@ function run(which, feeds) {
 async function encRun(feeds) { await load(); return run("enc", feeds); }
 async function decRun(feeds) { await load(); return run("dec", feeds); }
 
+/*
+ * Many candidate points through the mask decoder. Its memory grows with the number of
+ * candidates, so in the grouped mode (only after a restart, see GROUPED) they go in
+ * groups of 4 instead of one batch of up to 30. Note: NOT identical to one batch (the
+ * quantized decoder scales by the whole batch); tested on 7 field photos, 5 gave the
+ * same score, 1 a slightly different %, 1 a different leaf. Default: one batch.
+ * Returns {iou_scores: {data}, pred_masks: {data}} like one run.
+ */
+async function decodeCandidates(h, coords, labels, B, P) {
+  const group = GROUPED ? 4 : B;
+  if (group >= B) {
+    return decRun({ input_points: T("float32", coords, [1, B, P, 2]), input_labels: T("int64", labels, [1, B, P]),
+      image_embeddings: h.emb, image_positional_embeddings: h.pos });
+  }
+  const iou = new Float32Array(B * 3), masks = new Float32Array(B * 3 * 256 * 256);
+  for (let s = 0; s < B; s += group) {
+    const nb = Math.min(group, B - s);
+    const out = await decRun({
+      input_points: T("float32", coords.slice(s * P * 2, (s + nb) * P * 2), [1, nb, P, 2]),
+      input_labels: T("int64", labels.slice(s * P, (s + nb) * P), [1, nb, P]),
+      image_embeddings: h.emb, image_positional_embeddings: h.pos
+    });
+    iou.set(out.iou_scores.data, s * 3);
+    masks.set(out.pred_masks.data, s * 3 * 256 * 256);
+  }
+  return { iou_scores: { data: iou }, pred_masks: { data: masks } };
+}
+
 /* End the worker and free the model's memory. Loaded again (from the cache) when next needed. */
 export function release() {
   if (!worker) return;
@@ -107,9 +135,15 @@ async function fetchBytes(url, onBytes, expected) {
 }
 
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-let LOW_MEM = IOS;
-try { if (localStorage.getItem("bls-sam-lowmem") === "1") LOW_MEM = true; } catch (e) { /* ignore */ }
+// LOW_MEM (all iPhones): no ONNX Runtime memory reserve. Results are unchanged.
+// GROUPED (only after the app restarted while the finder worked, set by the app):
+// candidates decoded in small groups. Much less memory, but the quantized decoder's
+// results depend slightly on the batch, so the leaf found can differ; such records
+// are labelled "low-memory" in the data.
+let LOW_MEM = IOS, GROUPED = false;
+try { if (localStorage.getItem("bls-sam-lowmem") === "1") { LOW_MEM = true; GROUPED = true; } } catch (e) { /* ignore */ }
 export function lowMemory() { return LOW_MEM; }
+export function grouped() { return GROUPED; }
 
 export function isLoaded() { return !!sessions; }
 export function threads() { return nThreads; }
@@ -251,12 +285,7 @@ export async function autoMask(h, imageData) {
   const B = pts.length;
   const coords = new Float32Array(B * 2);
   pts.forEach((p, i) => { coords[2 * i] = p.x * h.k; coords[2 * i + 1] = p.y * h.k; });
-  const out = await decRun({
-    input_points: new ort.Tensor("float32", coords, [1, B, 1, 2]),
-    input_labels: new ort.Tensor("int64", new BigInt64Array(B).fill(1n), [1, B, 1]),
-    image_embeddings: h.emb,
-    image_positional_embeddings: h.pos
-  });
+  const out = await decodeCandidates(h, coords, new BigInt64Array(B).fill(1n), B, 1);
   const iou = out.iou_scores.data, masks = out.pred_masks.data;
   let best = { score: -1 };
   for (let b = 0; b < B; b++) {
@@ -444,12 +473,7 @@ export async function fieldMask(h, imageData, opts) {
   pts.forEach((p, b) => {
     [p].concat(negs).forEach((q, j) => { const o = b * P + j; coords[2 * o] = q.x * h.k; coords[2 * o + 1] = q.y * h.k; labels[o] = BigInt(j === 0 ? 1 : 0); });
   });
-  const out = await decRun({
-    input_points: new ort.Tensor("float32", coords, [1, B, P, 2]),
-    input_labels: new ort.Tensor("int64", labels, [1, B, P]),
-    image_embeddings: h.emb,
-    image_positional_embeddings: h.pos
-  });
+  const out = await decodeCandidates(h, coords, labels, B, P);
   const iouAll = out.iou_scores.data, masks = out.pred_masks.data;
   const ringAny = hands.length ? gDilate(handAny, gw, gh, ringIt) : null;
   let best = { score: 0 };

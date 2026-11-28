@@ -9,7 +9,7 @@
 
   var MAX_ANALYSIS_SIDE = 2048; // matches the example images (about 2048 px tall)
   var MAX_STORED_SIDE = 1600;   // photos kept on the phone and uploaded
-  var APP_VERSION = "1.4.4";
+  var APP_VERSION = "1.4.5";
   // Anonymous device count (the developer's counter, connectors/usage/Usage.gs).
   // Empty = nothing is sent. See privacy.html for exactly what is counted.
   var USAGE_URL = "https://script.google.com/macros/s/AKfycbzUnQ7eC_t816pBN90tBbGwrWDVfAyqYfQKaQmKhj63SFir5pnCnEuJ6Q7j5VnPJVGl3g/exec";
@@ -227,6 +227,7 @@
     sec.roi = roi || null;
     sec.found = found || null;
     sec.segmentation = found ? found.method : "whole photo";
+    sec.finderLowMem = !!(found && found.lowMem);
     sec.samPoints = found && found.points ? found.points : null;
     sec.perLeaf = res.ok && found && found.labels && found.leafCount > 1 ? E.perRegion(res.mask, found.labels, found.leafCount) : null;
     if (res.ok) {
@@ -253,6 +254,8 @@
     current.name = secs.map(function (x) { return x.name; }).join(" + ");
     var segs = secs.map(function (x) { return x.segmentation; });
     current.result.segmentation = segs.every(function (v) { return v === segs[0]; }) ? segs[0] : "mixed";
+    // leaf found by the AI finder in its grouped low-memory mode (see segment.js): flagged in the data
+    if (secs.some(function (x) { return x.finderLowMem; })) current.result.segmentation += " (low-memory)";
     current.result.rules = secs[0].result.rules;
     var per = [];
     secs.forEach(function (x) { if (x.perLeaf) per = per.concat(x.perLeaf); });
@@ -979,7 +982,7 @@
           return pre ? pre.catch(function () { return m.findLeafAuto(h, data); }) : m.findLeafAuto(h, data);
         });
     }).then(function (a) {
-      if (a) { noteFinder(null); return { found: { roi: a.roi, method: "auto", points: a.points || [a.point] } }; }
+      if (a) { noteFinder(null); return { found: { roi: a.roi, method: "auto", points: a.points || [a.point], lowMem: !!(segModule && segModule.grouped && segModule.grouped()) } }; }
       if (bgFound) return { found: bgFound };
       // Never score a field photo whole: ask the person instead
       return { manual: true, reason: "The app couldn't find a single leaf in this photo." };
@@ -1461,8 +1464,9 @@
     }
     var L = r.lesions;
     $("lesionLine").innerHTML = L && L.count ? "<b>" + L.count + "</b> lesion" + (L.count === 1 ? "" : "s") + " · average size <b>" + L.meanSizePct.toFixed(2) + "%</b> of leaf · largest <b>" + L.largestPct.toFixed(1) + "%</b>" : "";
-    $("methodNote").textContent = (r.rules === "taught" ? "Scored with your taught colours. " : "") + ({ marked: "Leaf found inside the area you marked", background: "Leaf separated from the background automatically (labels and glare left out)", board: "Leaf separated from the board automatically", auto: "Leaf found automatically by the AI leaf finder",
-      "auto + taps": "Leaf found automatically, adjusted by you", traced: "Leaf outlined by you", "whole photo": "Whole photo scored as leaf", mixed: "Sections separated in different ways" })[r.segmentation] || "";
+    $("methodNote").textContent = (r.rules === "taught" ? "Scored with your taught colours. " : "") + (({ marked: "Leaf found inside the area you marked", background: "Leaf separated from the background automatically (labels and glare left out)", board: "Leaf separated from the board automatically", auto: "Leaf found automatically by the AI leaf finder",
+      "auto + taps": "Leaf found automatically, adjusted by you", traced: "Leaf outlined by you", "whole photo": "Whole photo scored as leaf", mixed: "Sections separated in different ways" })[String(r.segmentation || "").replace(" (low-memory)", "")] || "") +
+      (/low-memory/.test(r.segmentation || "") ? " (low-memory mode)" : "");
 
     var parts = [["Healthy", r.healthyPct, "var(--healthy)"], ["Chlorotic", r.chloroticPct, "var(--chlorotic)"], ["Necrotic", r.necroticPct, "var(--necrotic)"]];
     $("compBar").innerHTML = parts.map(function (p) { return '<i style="width:0;background:' + p[2] + '"></i>'; }).join("");
@@ -2183,6 +2187,7 @@
   var autoCache = new WeakMap();  // imageData -> automatic leaf search (Study mode: done while rating)
 
   function segLabel(v) {
+    if (/ \(low-memory\)$/.test(v || "")) return segLabel(v.replace(" (low-memory)", "")) + " (low-memory mode)";
     return { "marked": "Found inside the area the rater marked", "background": "Separated from the background automatically", "board": "Separated from the board automatically", "whole photo": "Whole photo (already cropped)", "auto": "Found automatically", "auto + taps": "Found automatically, corrected by taps",
       "traced": "Outline traced by hand", "mixed": "Mixed methods", "black board": "Black board" }[v] || v || "Black board";
   }
@@ -3454,6 +3459,8 @@
   var APP_DOI = "";   // Zenodo DOI once the first release is archived, e.g. "10.5281/zenodo.1234567"
   var REPO_URL = "https://github.com/tapishpwr24/BLS_Image_Analyzer";
   var CHANGES = [
+    { v: "1.4.5", date: "29 Nov 2026", items: [
+      "iPhone: after a restart, the leaf finder's lighter mode now also checks the candidate spots in small groups, which needs far less memory. Leaves found this way are marked \"low-memory mode\" in the record and the data"] },
     { v: "1.4.4", date: "29 Nov 2026", items: [
       "iPhone: photos are opened straight at the size the app analyses, and the AI leaf finder keeps no spare memory, so it needs much less memory",
       "If the app ever restarts while the AI leaf finder works, it switches to a lighter mode; if that happens again, field leaves are outlined by hand instead (Check the leaf finder turns it back on)"] },
