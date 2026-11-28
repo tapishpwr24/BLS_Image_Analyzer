@@ -9,7 +9,7 @@
 
   var MAX_ANALYSIS_SIDE = 2048; // matches the example images (about 2048 px tall)
   var MAX_STORED_SIDE = 1600;   // photos kept on the phone and uploaded
-  var APP_VERSION = "1.4.6";
+  var APP_VERSION = "1.4.7";
   // Anonymous device count (the developer's counter, connectors/usage/Usage.gs).
   // Empty = nothing is sent. See privacy.html for exactly what is counted.
   var USAGE_URL = "https://script.google.com/macros/s/AKfycbzUnQ7eC_t816pBN90tBbGwrWDVfAyqYfQKaQmKhj63SFir5pnCnEuJ6Q7j5VnPJVGl3g/exec";
@@ -464,6 +464,14 @@
   }
   $("scanClose").addEventListener("click", closeScan);
   var lastRatedPlot = "";
+  // Leaf no. counts up within a plot; a new plot starts again at leaf 1, unless the
+  // person typed the leaf no. themselves (then it is left as it is)
+  var lastSavedPlot = "", autoLeaf = "";
+  function syncLeafToPlot(plot) {
+    plot = String(plot || "").trim().toLowerCase();
+    if (!plot || !lastSavedPlot || plot === lastSavedPlot.toLowerCase()) return;
+    if ($("fLeaf").value === autoLeaf) { $("fLeaf").value = "1"; autoLeaf = "1"; }
+  }
 
   function drawPhoto(canvas, frame, data) {
     var rotate = data.height > data.width * 1.6;
@@ -783,7 +791,7 @@
     };
     // The save form picks these up; the rater ID is remembered for the next leaf
     $("fPlot").value = plot; $("fRater").value = rater;
-    if (batch.active) $("fLeaf").value = "1"; else lastRatedPlot = plot;
+    if (batch.active) $("fLeaf").value = "1"; else { lastRatedPlot = plot; syncLeafToPlot(plot); }
     settings.rater = rater; Settings.save(settings);
     buzz(20);
     var r = rateResolve; rateResolve = null;
@@ -1598,7 +1606,9 @@
           return;
         }
         // Ready for the next leaf from the same plot: keep plot, trial, rater; bump leaf no.
+        // (goes back to 1 as soon as a different plot is chosen, see syncLeafToPlot)
         $("fLeaf").value = String((parseInt($("fLeaf").value, 10) || 0) + 1);
+        lastSavedPlot = meta.plot || ""; autoLeaf = $("fLeaf").value;
         $("nextLeafLabel").textContent = (lastSource === "fileInput" ? "Next from gallery" : "Next leaf") + " (" + $("fLeaf").value + ")";
         setNextButtons();
         var np = nextPlotAfter(meta.plot);
@@ -2985,6 +2995,7 @@
   function applyPlot() {
     var hint = $("plotHint");
     var id = $("fPlot").value.trim();
+    syncLeafToPlot(id);
     var p = findPlot(id);
     var done = id ? allRecords.filter(function (r) { return (r.meta.plot || "").toLowerCase() === id.toLowerCase(); }).length : 0;
     var bits = [];
@@ -3459,6 +3470,8 @@
   var APP_DOI = "";   // Zenodo DOI once the first release is archived, e.g. "10.5281/zenodo.1234567"
   var REPO_URL = "https://github.com/tapishpwr24/BLS_Image_Analyzer";
   var CHANGES = [
+    { v: "1.4.7", date: "29 Nov 2026", items: [
+      "Leaf no. starts again at 1 when you move to a different plot (it kept counting up from the previous plot). Leaves of the same plot still count 1, 2, 3…"] },
     { v: "1.4.6", date: "29 Nov 2026", items: [
       "The AI leaf finder now checks its candidate spots one at a time on every phone and computer. It needs far less memory (no more restarts on iPhone) and gives the same result on every device",
       "Tested on 45 photos: the same 1–9 score as before on all 30 field photos; about half a second slower"] },

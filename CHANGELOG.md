@@ -2,6 +2,9 @@
 
 BLS Leaf Scorer (the app in `app/`). Versions follow `major.minor.patch`; the version is shown in the app under Settings → About.
 
+## 1.4.7 — 29 November 2026
+- Leaf no. goes back to 1 when the next leaf belongs to a different plot (in Study mode the plant ID moves on to the next plot by itself, but the leaf no. kept counting up from the previous plot, e.g. P-105 saved as leaf 3). Same plot: 1, 2, 3… as before. A leaf no. typed by the person is never changed.
+
 ## 1.4.6 — 29 November 2026
 - **The AI leaf finder checks its candidate spots one at a time on every device** (was: one batch of up to 30). The batch needed memory for all candidates at once and made iPhones restart. The quantized decoder's output depends on the batch, so one fixed way is now used everywhere: same result on every phone and computer.
 - Compared on the 45 test photos in `_synth/check` (15 board photos are unaffected; 30 field photos use the AI finder):
