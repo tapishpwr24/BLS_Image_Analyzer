@@ -25,9 +25,26 @@
   .band { height: 5px; border-radius: 3px; margin: 0 0 28px; background: linear-gradient(90deg, #3e8e4e, #84a53b, #d3b03a, #be6b33, #6e2c1b); }
   a { color: inherit; text-underline-offset: 3px; }
   .note { padding-left: 12px; border-left: 3px solid var(--straw); color: var(--ink-2); }
+  .backbar { position: sticky; top: 0; z-index: 2; background: var(--surface); border-bottom: 1px solid var(--line); padding: 10px 16px; }
+  .backbar a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; font-weight: 600; text-decoration: none; }
+  .backbar[hidden] { display: none; }
 </style>
 </head>
 <body>
+<nav class="backbar" id="backbar" hidden><a href="./" id="backLink">← Back to the app</a></nav>
+<script>
+  // Shown only when this page is opened on its own (inside the app it sits under the app's own Back bar)
+  (function () {
+    var inApp = window.self !== window.top || /[?&]inapp=1/.test(location.search);
+    if (inApp) return;
+    document.getElementById("backbar").hidden = false;
+    document.getElementById("backLink").addEventListener("click", function (e) {
+      var fromApp = false;
+      try { fromApp = document.referrer && new URL(document.referrer).origin === location.origin; } catch (err) {}
+      if (fromApp && history.length > 1) { e.preventDefault(); history.back(); }
+    });
+  })();
+</script>
 <main>
   <div class="band" aria-hidden="true"></div>
   <h1>Privacy notice</h1>

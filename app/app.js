@@ -9,7 +9,7 @@
 
   var MAX_ANALYSIS_SIDE = 2048; // matches the example images (about 2048 px tall)
   var MAX_STORED_SIDE = 1600;   // photos kept on the phone and uploaded
-  var APP_VERSION = "1.2.2";
+  var APP_VERSION = "1.2.3";
   // Anonymous device count (the developer's counter, connectors/usage/Usage.gs).
   // Empty = nothing is sent. See privacy.html for exactly what is counted.
   var USAGE_URL = "https://script.google.com/macros/s/AKfycbzUnQ7eC_t816pBN90tBbGwrWDVfAyqYfQKaQmKhj63SFir5pnCnEuJ6Q7j5VnPJVGl3g/exec";
@@ -42,6 +42,48 @@
       return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
     });
   }
+  // ---------- phone back button ----------
+  // Every full-screen panel (marking, scanner, guide, privacy, Sheet setup, record details,
+  // outline, switch user) adds a history step when it opens, so the phone's back button or
+  // back swipe closes that panel instead of leaving the app.
+  var ovStack = [], ovSkip = false;
+  function ovPush(name, close) {
+    ovStack.push({ name: name, close: close });
+    try { history.pushState({ bls: name }, ""); } catch (e) { /* no history API: buttons still work */ }
+  }
+  function ovPop(name) {   // the panel was closed by its own button: drop its history step too
+    var top = ovStack[ovStack.length - 1];
+    if (!top || top.name !== name) return;
+    ovStack.pop();
+    ovSkip = true;
+    try { history.back(); } catch (e) { ovSkip = false; }
+  }
+  window.addEventListener("popstate", function () {
+    if (ovSkip) { ovSkip = false; return; }
+    var top = ovStack.pop();
+    if (top) top.close();
+  });
+
+  // Privacy notice inside the app (a new tab has no way back in an installed app)
+  function openPrivacy() {
+    $("privacyFrame").src = "privacy.html?inapp=1";
+    $("privacyView").hidden = false;
+    document.body.style.overflow = "hidden";
+    ovPush("privacy", closePrivacy);
+  }
+  function closePrivacy() {
+    ovPop("privacy");
+    $("privacyView").hidden = true;
+    document.body.style.overflow = $("welcome").hidden ? "" : "hidden";
+  }
+  document.addEventListener("click", function (ev) {
+    var a = ev.target.closest && ev.target.closest("[data-privacy]");
+    if (!a) return;
+    ev.preventDefault();
+    openPrivacy();
+  });
+  document.getElementById("privacyBack").addEventListener("click", closePrivacy);
+
   function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { /* not supported */ } }
   function countUp(el, to, decimals, suffix) {
     var token = {};
@@ -338,6 +380,7 @@
       scan = { stream: stream, det: det, timer: null };
       var v = $("scanVideo"); v.srcObject = stream; v.play();
       $("scanner").hidden = false;
+      ovPush("scan", closeScan);
       (function look() {
         if (!scan) return;
         det.detect(v).then(function (codes) {
@@ -350,6 +393,7 @@
     }, function () { toast("Camera not allowed. Type the ID instead."); });
   });
   function closeScan() {
+    ovPop("scan");
     if (!scan) { $("scanner").hidden = true; return; }
     clearTimeout(scan.timer);
     scan.stream.getTracks().forEach(function (t) { t.stop(); });
@@ -452,8 +496,9 @@
     $("markerRedo").disabled = false;
     $("markerHint").textContent = "Keep other leaves, hands and labels outside the loop.";
     markerDraw();
+    ovPush("marker", closeMarker);
   }
-  function closeMarker() { $("marker").hidden = true; document.body.style.overflow = ""; mk = null; }
+  function closeMarker() { ovPop("marker"); $("marker").hidden = true; document.body.style.overflow = ""; mk = null; }
   function markerPoint(ev) {
     var r = $("markerCanvas").getBoundingClientRect();
     return { x: Math.max(0, Math.min(r.width, ev.clientX - r.left)), y: Math.max(0, Math.min(r.height, ev.clientY - r.top)) };
@@ -1050,8 +1095,9 @@
     showSwStep(0);
     $("sheetWizard").hidden = false;
     document.body.style.overflow = "hidden";
+    ovPush("wizard", closeSheetWizard);
   }
-  function closeSheetWizard() { $("sheetWizard").hidden = true; document.body.style.overflow = ""; }
+  function closeSheetWizard() { ovPop("wizard"); $("sheetWizard").hidden = true; document.body.style.overflow = ""; }
   function copyText(text, okMsg, el) {
     var done = function (ok) { el.className = "status-line " + (ok ? "ok" : "err"); el.textContent = ok ? okMsg : "Copying is blocked here. Open “Copy button not working?” and copy the text from the box."; };
     try { navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); }); } catch (e) { done(false); }
@@ -1123,8 +1169,10 @@
     $("guide").hidden = false;
     document.body.style.overflow = "hidden";
     setTimeout(function () { try { $("gNext").focus(); } catch (e) { /* ignore */ } }, 60);
+    ovPush("guide", closeGuide);
   }
   function closeGuide() {
+    ovPop("guide");
     $("guide").hidden = true;
     document.body.style.overflow = "";
     if (!settings.guideSeen) { settings.guideSeen = true; Settings.save(settings); }
@@ -1509,6 +1557,8 @@
     $("welcome").hidden = false;
     document.body.style.overflow = "hidden";
     setTimeout(function () { try { $("wName").focus(); } catch (e) { /* ignore */ } }, 60);
+    // switching user can be cancelled with back; the very first name screen cannot (a name is needed)
+    if (switching && settings.rater) ovPush("welcome", function () { $("welcome").hidden = true; document.body.style.overflow = ""; });
   }
   function startAs(name) {
     var changed = name !== settings.rater;
@@ -1520,6 +1570,7 @@
     if (!$("rate").hidden) showRaterField(false);
     $("dRater").value = name;
     updateHeader(); updateContext(); renderQr();
+    ovPop("welcome");
     $("welcome").hidden = true;
     document.body.style.overflow = "";
     if (changed && settings.guideSeen) toast("Rating as " + name);
@@ -1631,6 +1682,7 @@
   // ---------- record detail sheet ----------
   var sheetUrl = null;
   function closeSheet() {
+    ovPop("sheet");
     $("sheetRoot").innerHTML = "";
     if (sheetUrl) { URL.revokeObjectURL(sheetUrl); sheetUrl = null; }
     document.removeEventListener("keydown", escClose);
@@ -1684,6 +1736,7 @@
       }
     });
     $("sheetRoot").appendChild(wrap);
+    ovPush("sheet", closeSheet);
     var cv = wrap.querySelector(".sheet-img canvas");
     if (cv) decode(rec.overlay).then(function (bmp) {
       cv.width = tall ? bmp.height : bmp.width; cv.height = tall ? bmp.width : bmp.height;
@@ -1941,6 +1994,7 @@
         autoError: prev && prev.reason ? prev.reason : null };
       $("tracer").hidden = false;
       document.body.style.overflow = "hidden";
+      ovPush("tracer", function () { closeTracer(null); });
       requestAnimationFrame(function () {
         var stage = $("traceStage"), cv = $("traceCanvas");
         var k = Math.min((stage.clientWidth - 12) / W, (stage.clientHeight - 12) / H);
@@ -1957,6 +2011,7 @@
   }
 
   function closeTracer(found) {
+    ovPop("tracer");
     $("tracer").hidden = true;
     document.body.style.overflow = "";
     var done = tr && tr.resolve;

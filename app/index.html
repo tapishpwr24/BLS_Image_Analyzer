@@ -623,6 +623,13 @@ body:has(#splash) .welcome-leaf path { animation-play-state: paused; }
 .lab-chip { flex: none; background: #fff; border-radius: 14px; padding: 5px; }
 .lab-chip img { width: 72px; height: auto; display: block; }
 
+/* ---- privacy notice shown inside the app ---- */
+.docview { position: fixed; inset: 0; z-index: 95; background: var(--bg); display: grid; grid-template-rows: auto 1fr;
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.docview-bar { padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.docview-bar .btn { min-height: 46px; }
+.docview iframe { width: 100%; height: 100%; border: 0; background: var(--bg); }
+
 /* ---- mark around the leaf (optional, before the leaf finder) ---- */
 .mark-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .mark-row .btn { min-height: 46px; }
@@ -1112,7 +1119,7 @@ body:has(#splash) .welcome-leaf path { animation-play-state: paused; }
       <h3>Privacy</h3>
       <label class="check"><input id="dUsage" type="checkbox" checked> Count this device anonymously</label>
       <p class="small muted" style="margin:0">Once a day the app tells its developer that it is in use: a random number for this device, the app version, phone type, installed or browser, language and continent. Never your name, ratings, photos or location. It helps us know how many people use the app.</p>
-      <a class="link-btn" href="privacy.html" target="_blank" rel="noopener">Read the privacy notice</a>
+      <a class="link-btn" href="privacy.html" data-privacy>Read the privacy notice</a>
     </div>
 
     <div class="card">
@@ -1220,7 +1227,7 @@ body:has(#splash) .welcome-leaf path { animation-play-state: paused; }
     <span class="status-line err" id="wErr" role="alert"></span>
     <button class="btn btn-primary" type="submit" id="wStart">Start</button>
     <p class="welcome-note">Sharing one phone? Each person taps their name in the top bar to switch before rating.</p>
-    <p class="welcome-note">By starting you agree that this device is counted anonymously (no names, ratings or photos). <a href="privacy.html" target="_blank" rel="noopener" style="color:var(--board-ink)">Privacy notice</a>. You can switch it off in Settings.</p>
+    <p class="welcome-note">By starting you agree that this device is counted anonymously (no names, ratings or photos). <a href="privacy.html" data-privacy style="color:var(--board-ink)">Privacy notice</a>. You can switch it off in Settings.</p>
     <div class="lab-credit"><span class="lab-chip"><img src="icons/ameen-lab-logo.png" alt="" onerror="this.closest('.lab-credit').remove()"></span><span>Developed by <b>Tapish Pawar</b><br>Ameen Lab, South Dakota State University (SDSU)</span></div>
   </form>
 </div>
@@ -1337,6 +1344,11 @@ body:has(#splash) .welcome-leaf path { animation-play-state: paused; }
       <button class="btn btn-primary" type="button" id="gNext">Next</button>
     </div>
   </div>
+</div>
+
+<div class="docview" id="privacyView" hidden role="dialog" aria-modal="true" aria-label="Privacy notice">
+  <div class="docview-bar"><button class="btn btn-ghost" type="button" id="privacyBack">← Back to the app</button></div>
+  <iframe id="privacyFrame" title="Privacy notice"></iframe>
 </div>
 
 <div class="marker" id="marker" hidden role="dialog" aria-modal="true" aria-labelledby="markerTitle">
