@@ -47,15 +47,21 @@ function onMessage(ev) {
   calls.delete(m.id);
   if (m.ok) c.resolve(m); else c.reject(new Error(m.error));
 }
-function busy(p) {
+// The app's flight recorder: told when the model is starting / working / idle
+let activity = () => {};
+export function onActivity(fn) { activity = fn || (() => {}); }
+
+function busy(p, what) {
   pending++;
+  activity(what);
   return p.finally(() => {
     pending--;
+    if (!pending) activity(null);
     if (!pending && releaseWhenIdle) release();
   });
 }
 function run(which, feeds) {
-  return busy(call({ type: "run", which, feeds }).then((m) => m.outputs));
+  return busy(call({ type: "run", which, feeds }).then((m) => m.outputs), "searching");
 }
 // Used by every model call: loads the model again if it was released in between
 async function encRun(feeds) { await load(); return run("enc", feeds); }
@@ -100,6 +106,11 @@ async function fetchBytes(url, onBytes, expected) {
   return out;
 }
 
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+let LOW_MEM = IOS;
+try { if (localStorage.getItem("bls-sam-lowmem") === "1") LOW_MEM = true; } catch (e) { /* ignore */ }
+export function lowMemory() { return LOW_MEM; }
+
 export function isLoaded() { return !!sessions; }
 export function threads() { return nThreads; }
 
@@ -109,8 +120,8 @@ export function load(onProgress) {
   loading = (async () => {
     // Threads need a cross-origin isolated page; otherwise run single-threaded.
     // After a failure the app sets bls-sam-threads=1 so the next try is single-threaded.
-    // (iPhones keep their threads: the app frees the model before the camera or photo
-    // picker opens, which is what stops iOS from closing the app.)
+    // iPhone/iPad: low-memory mode (no ONNX Runtime memory reserve, see sam-worker.js);
+    // threads are kept, they work on iPhone and keep it fast.
     let single = false;
     try { single = localStorage.getItem("bls-sam-threads") === "1"; } catch (e) { /* ignore */ }
     const want = self.crossOriginIsolated && !single ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
@@ -124,7 +135,7 @@ export function load(onProgress) {
     worker = new Worker(new URL("sam-worker.js", BASE), { type: "module" });
     worker.onmessage = onMessage;
     worker.onerror = (e) => { calls.forEach((c) => c.reject(new Error(e.message || "The leaf finder stopped"))); calls.clear(); };
-    const m = await busy(call({ type: "load", enc: encBytes.buffer, dec: decBytes.buffer, threads: want }, [encBytes.buffer, decBytes.buffer]));
+    const m = await busy(call({ type: "load", enc: encBytes.buffer, dec: decBytes.buffer, threads: want, lowMem: LOW_MEM }, [encBytes.buffer, decBytes.buffer]), "finder");
     nThreads = m.threads;
     sessions = { enc: { run: (f) => run("enc", f) }, dec: { run: (f) => run("dec", f) } };
     everLoaded = true;

@@ -2,6 +2,13 @@
 
 BLS Leaf Scorer (the app in `app/`). Versions follow `major.minor.patch`; the version is shown in the app under Settings → About.
 
+## 1.4.4 — 29 November 2026
+- iPhone still restarted while the AI leaf finder worked on the user's own photos (the built-in check photo, 900×1600, worked: 3.8 s with 4 threads). Less memory on iPhone:
+  - photos are decoded straight at the analysis size (long side 2048) instead of full camera size first (48–190 MB saved for 12–48 MP photos); tested: same score, mean pixel difference 0.1/255
+  - the leaf finder keeps no ONNX Runtime memory reserve between steps (low-memory mode); threads are kept for speed
+- Self-healing: if the app restarts while the leaf finder is starting or searching, the next start switches it to one thread in low-memory mode; after a second such restart it is switched off on that phone (field leaves are outlined by hand, board photos still automatic). A successful Settings → Check the leaf finder switches it back on.
+- The flight recorder also covers the leaf finder in the background and in the marking and outline screens.
+
 ## 1.4.3 — 29 November 2026
 - **iPhone fix (the real cause):** since 1.4.0 the Gallery and photo-set buttons listed HEIC among the accepted types, so the iPhone handed over its original HEIC photos instead of converting them to JPEG; decoding those in Safari takes far more memory and the app restarted at the splash. On iPhone/iPad these buttons ask for JPEG/PNG again, exactly as before 1.4.0 (other devices keep the full format list).
 - iPhone: the leaf finder is no longer started while a photo is being opened.

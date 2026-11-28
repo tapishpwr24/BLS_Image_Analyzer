@@ -9,7 +9,7 @@
 
   var MAX_ANALYSIS_SIDE = 2048; // matches the example images (about 2048 px tall)
   var MAX_STORED_SIDE = 1600;   // photos kept on the phone and uploaded
-  var APP_VERSION = "1.4.3";
+  var APP_VERSION = "1.4.4";
   // Anonymous device count (the developer's counter, connectors/usage/Usage.gs).
   // Empty = nothing is sent. See privacy.html for exactly what is counted.
   var USAGE_URL = "https://script.google.com/macros/s/AKfycbzUnQ7eC_t816pBN90tBbGwrWDVfAyqYfQKaQmKhj63SFir5pnCnEuJ6Q7j5VnPJVGl3g/exec";
@@ -148,6 +148,20 @@
       img.src = url;
     });
   }
+  // Decoded at most maxSide on the long side; null when not possible (then decode normally)
+  function decodeSized(blob, maxSide) {
+    return viaImg(blob).then(function (img) {
+      var w = img.naturalWidth, h = img.naturalHeight;
+      var k = Math.min(1, maxSide / Math.max(w, h));
+      if (!w || k >= 1) return null;
+      var rw = Math.round(w * k), rh = Math.round(h * k);
+      return createImageBitmap(blob, { imageOrientation: "from-image", resizeWidth: rw, resizeHeight: rh, resizeQuality: "high" }).then(function (b) {
+        if (b.width === rw && b.height === rh) return b;
+        b.close();   // size or rotation not as expected: use the normal way
+        return null;
+      });
+    }).catch(function () { return null; });
+  }
   function decode(blob) {
     return sniff(blob).then(function (kind) {
       if (kind === "tiff") {
@@ -159,9 +173,14 @@
       }
       // Respect EXIF rotation so the preview looks right. Pixel counts do not
       // depend on orientation, so scores still match the R pipeline.
-      var first = window.createImageBitmap
-        ? createImageBitmap(blob, { imageOrientation: "from-image" }).catch(function () { return createImageBitmap(blob); })
-        : Promise.reject(new Error("no bitmap"));
+      // iPhone: decode straight to the analysis size (a 12-48 MP photo would otherwise
+      // be held at full size first: 48-190 MB), falling back to the normal way.
+      var full = function () {
+        return window.createImageBitmap
+          ? createImageBitmap(blob, { imageOrientation: "from-image" }).catch(function () { return createImageBitmap(blob); })
+          : Promise.reject(new Error("no bitmap"));
+      };
+      var first = IS_IOS && window.createImageBitmap ? decodeSized(blob, MAX_ANALYSIS_SIDE).then(function (b) { return b || full(); }) : full();
       return first.catch(function () { return viaImg(blob); }).catch(function () {
         throw new Error(kind === "heic"
           ? "This browser cannot open HEIC (iPhone) photos. Score it on the iPhone itself, or save it as JPEG first. To make the iPhone camera save JPEG: Settings → Camera → Formats → Most Compatible."
@@ -1077,7 +1096,28 @@
       finder: "the leaf finder was starting", searching: "the leaf finder was searching", scoring: "the leaf was being scored" };
     return "The app restarted while " + (steps[t.step] || t.step) + (t.type || t.size ? " (" + [t.type, t.size, t.dims].filter(Boolean).join(", ") + ")" : "") + ", app " + t.v + ".";
   }
-  if (lastRestart) setTimeout(function () { toast(restartText(lastRestart) + " Details in Settings → This phone."); }, 2500);
+  // Self-healing: a restart while the AI leaf finder was working means it is too heavy
+  // for this phone. 1st time: switch it to a lighter mode (one thread, no memory
+  // reserve). 2nd time: switch it off on this phone; leaves are then outlined by hand
+  // (board photos still work automatically). "Check the leaf finder" switches it back on.
+  var finderCrashes = 0, finderOff = false;
+  try {
+    finderCrashes = +localStorage.getItem("bls-sam-crashes") || 0;
+    if (lastRestart && /^(finder|searching)$/.test(lastRestart.step)) {
+      finderCrashes++;
+      localStorage.setItem("bls-sam-crashes", String(finderCrashes));
+      localStorage.setItem("bls-sam-threads", "1");
+      localStorage.setItem("bls-sam-lowmem", "1");
+    }
+  } catch (e) { /* ignore */ }
+  finderOff = finderCrashes >= 2;
+  if (lastRestart) setTimeout(function () {
+    var finderStep = /^(finder|searching)$/.test(lastRestart.step);
+    toast(finderStep
+      ? (finderOff ? "The AI leaf finder made the app restart again, so it is switched off on this phone: you'll outline field leaves by hand. Board photos still work automatically."
+                   : "The app restarted while the AI leaf finder was working. It now uses a lighter mode on this phone.")
+      : restartText(lastRestart) + " Details in Settings → This phone.");
+  }, 2500);
   function freeLeafFinder() {
     if (IS_IOS && segModule && segModule.release) segModule.release();
   }
@@ -2146,7 +2186,19 @@
     return { "marked": "Found inside the area the rater marked", "background": "Separated from the background automatically", "board": "Separated from the board automatically", "whole photo": "Whole photo (already cropped)", "auto": "Found automatically", "auto + taps": "Found automatically, corrected by taps",
       "traced": "Outline traced by hand", "mixed": "Mixed methods", "black board": "Black board" }[v] || v || "Black board";
   }
-  function getSeg() { return segModule ? Promise.resolve(segModule) : import("./segment.js").then(function (m) { return (segModule = m); }); }
+  // force: the "Check the leaf finder" button may try even when it is switched off
+  function getSeg(force) {
+    if (finderOff && !force) return Promise.reject(new Error("the AI leaf finder is switched off on this phone because it made the app restart. Settings → Check the leaf finder tries it again"));
+    return segModule ? Promise.resolve(segModule) : import("./segment.js").then(function (m) {
+      segModule = m;
+      // the model reports when it is starting / working, so a restart in the middle is recognised
+      if (m.onActivity) m.onActivity(function (what) {
+        if (what) trace(what);
+        else { try { if (/^(finder|searching)$/.test((JSON.parse(localStorage.getItem("bls-trace") || "{}")).step)) trace(null); } catch (e) { /* ignore */ } }
+      });
+      return m;
+    });
+  }
 
   function openTracer(imageData, prev) {
     return new Promise(function (resolve) {
@@ -3262,6 +3314,8 @@
       var lr = JSON.parse(localStorage.getItem("bls-last-restart") || "null");
       if (lr) lines.push("⚠ " + restartText(lr) + " (" + new Date(lr.at).toLocaleString() + ")");
     } catch (e) { /* ignore */ }
+    if (finderOff) lines.push("AI leaf finder switched off on this phone (it made the app restart). Field leaves are outlined by hand. Tap Check the leaf finder to try it again.");
+    else if (segModule && segModule.lowMemory && segModule.lowMemory()) lines.push("AI leaf finder in low-memory mode on this phone");
     lines.push(settings.finderOk ? "✓ AI leaf finder worked on this phone" : settings.finderError ? "✗ AI leaf finder failed last time: " + settings.finderError : "AI leaf finder not used yet. Tap Check the leaf finder.");
     var box = $("phoneInfo");
     var paint = function () { box.innerHTML = lines.map(function (l) { return "<span>" + esc(l) + "</span>"; }).join(""); };
@@ -3286,7 +3340,7 @@
     var img;
     fetch("samples/field_check.jpg").then(function (r) { return r.blob(); }).then(decode).then(function (bmp) {
       img = toImageData(bmp, MAX_ANALYSIS_SIDE);
-      return getSeg();
+      return getSeg(true);
     }).then(function (m) {
       return m.load(function (f) { out.textContent = "Downloading the leaf finder… " + Math.round(f * 100) + "% of 25 MB"; }).then(function () { return m; });
     }).then(function (m) {
@@ -3296,6 +3350,8 @@
         if (!a) throw new Error("no leaf found in the test photo");
         var res = E.analyze(img.data, img.width, img.height, undefined, a.roi, "v2");
         noteFinder(null);
+        // it works here: switch it back on (it stays in the lighter mode if it was in it)
+        if (finderOff) { finderOff = false; try { localStorage.setItem("bls-sam-crashes", "1"); } catch (x) { /* ignore */ } }
         out.textContent = "✓ Leaf finder works: found the leaf in " + ((performance.now() - t1) / 1000).toFixed(1) + " s using " + m.threads() +
           " CPU thread" + (m.threads() === 1 ? "" : "s") + " (test leaf scored " + fmtPct(res.diseasedPct) + " diseased).";
       });
@@ -3308,7 +3364,8 @@
 
   // Read-only hook for automated tests and troubleshooting
   window.BLSDebug = { current: function () { return current; }, version: APP_VERSION,
-    findInLoop: function (data, poly) { return findLeafInMark(data, { poly: poly }); } };
+    findInLoop: function (data, poly) { return findLeafInMark(data, { poly: poly }); },
+    decodeSized: function (blob) { return decodeSized(blob, MAX_ANALYSIS_SIDE); } };
 
   // ---------- carry over from the former test copy at /study/ ----------
   // Same website, so this app can read what /study/ saved on this device. Done once:
@@ -3397,6 +3454,9 @@
   var APP_DOI = "";   // Zenodo DOI once the first release is archived, e.g. "10.5281/zenodo.1234567"
   var REPO_URL = "https://github.com/tapishpwr24/BLS_Image_Analyzer";
   var CHANGES = [
+    { v: "1.4.4", date: "29 Nov 2026", items: [
+      "iPhone: photos are opened straight at the size the app analyses, and the AI leaf finder keeps no spare memory, so it needs much less memory",
+      "If the app ever restarts while the AI leaf finder works, it switches to a lighter mode; if that happens again, field leaves are outlined by hand instead (Check the leaf finder turns it back on)"] },
     { v: "1.4.3", date: "29 Nov 2026", items: [
       "iPhone: the Gallery hands photos over as JPEG again (as before 1.4.0), which stops the app restarting after a photo is picked",
       "If the app ever restarts while a photo is being handled, it now says at which step (Settings → This phone)"] },

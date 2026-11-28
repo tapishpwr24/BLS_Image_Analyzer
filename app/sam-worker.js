@@ -20,6 +20,9 @@ self.onmessage = async (ev) => {
       ort.env.wasm.wasmPaths = ORT_DIR;
       ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.max(1, m.threads || 1) : 1;
       const opts = { executionProviders: ["wasm"], graphOptimizationLevel: "all" };
+      // Low-memory mode (iPhone): no memory reserve kept between runs, no pre-planned
+      // buffers. A little slower, much smaller peak memory.
+      if (m.lowMem) { opts.enableCpuMemArena = false; opts.enableMemPattern = false; }
       sessions = {
         enc: await ort.InferenceSession.create(new Uint8Array(m.enc), opts),
         dec: await ort.InferenceSession.create(new Uint8Array(m.dec), opts)

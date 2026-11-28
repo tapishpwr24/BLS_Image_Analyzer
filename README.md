@@ -106,7 +106,7 @@ Every push runs [`tests.yml`](.github/workflows/tests.yml): the app's scoring en
 
 If you use the app or the analyzers in research, please cite the software (metadata in [`CITATION.cff`](CITATION.cff); GitHub's **Cite this repository** button gives APA and BibTeX):
 
-> Pawar, T., & Ameen, G. (2026). *BLS Leaf Scorer* (Version 1.4.3) [Mobile and web application]. Ameen Lab, South Dakota State University. https://github.com/tapishpwr24/BLS_Image_Analyzer
+> Pawar, T., & Ameen, G. (2026). *BLS Leaf Scorer* (Version 1.4.4) [Mobile and web application]. Ameen Lab, South Dakota State University. https://github.com/tapishpwr24/BLS_Image_Analyzer
 
 Please state the version and the scoring rules used (Settings → Scoring method: *calibrated v2* or *R script v1*). A DOI will be added when the first release is archived on Zenodo.
 
@@ -816,7 +816,7 @@ Once an example diagnostic figure is included in the repository, it can be displ
 
 Current release:
 
-**BLS Image Analyzer v1.0.0** (R pipeline) · **BLS Leaf Scorer v1.4.3** (app)
+**BLS Image Analyzer v1.0.0** (R pipeline) · **BLS Leaf Scorer v1.4.4** (app)
 
 ---
 
