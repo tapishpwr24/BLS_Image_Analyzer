@@ -9,7 +9,7 @@
 
   var MAX_ANALYSIS_SIDE = 2048; // matches the example images (about 2048 px tall)
   var MAX_STORED_SIDE = 1600;   // photos kept on the phone and uploaded
-  var APP_VERSION = "1.2.3";
+  var APP_VERSION = "1.3.0";
   // Anonymous device count (the developer's counter, connectors/usage/Usage.gs).
   // Empty = nothing is sent. See privacy.html for exactly what is counted.
   var USAGE_URL = "https://script.google.com/macros/s/AKfycbzUnQ7eC_t816pBN90tBbGwrWDVfAyqYfQKaQmKhj63SFir5pnCnEuJ6Q7j5VnPJVGl3g/exec";
@@ -747,7 +747,7 @@
   // Hidden repeats: a share of the set comes back later, unannounced, so each rater's
   // consistency can be measured. Only in photo sets, never for photos taken with the camera.
   function addHiddenRepeats(items) {
-    var pct = +settings.repeatPct || 0;
+    var pct = settings.blind ? (+settings.repeatPct || 0) : 0;   // repeats are for Study mode only
     if (pct <= 0 || items.length < 5) return items;
     var n = Math.max(1, Math.round(items.length * pct / 100));
     // repeat photos from the first 70% of the set, shown again at least 3 photos later
@@ -1893,8 +1893,26 @@
     toast("Defaults saved");
   });
 
-  // Rating mode is always on in this app: rate first, then the app scores
-  settings.blind = true;
+  // Two modes: Study (rate by eye first, then the app scores; the rating is locked)
+  // and Scorer (the app scores straight away; a rating by eye is optional and editable)
+  function setMode(mode, save) {
+    mode = mode === "score" ? "score" : "study";
+    settings.mode = mode;
+    settings.blind = mode === "study";
+    document.body.classList.toggle("mode-score", mode === "score");
+    document.querySelectorAll(".mode-switch [data-mode]").forEach(function (b) { b.setAttribute("aria-checked", String(b.dataset.mode === mode)); });
+    if (save) Settings.save(settings);
+    updateStudyLine();
+  }
+  document.addEventListener("click", function (ev) {
+    var b = ev.target.closest && ev.target.closest(".mode-switch [data-mode]");
+    if (!b || b.dataset.mode === settings.mode) return;
+    var inWelcome = !!b.closest("#welcome");
+    setMode(b.dataset.mode, !inWelcome || !!settings.rater);
+    buzz(8);
+    if (!inWelcome) toast(settings.mode === "score" ? "Scorer mode: the app scores each leaf straight away" : "Study mode: you rate each leaf first");
+    if (!inWelcome) renderQr();
+  });
   $("saveStudy").addEventListener("click", function () {
     settings.shuffle = $("dShuffle").checked;
     settings.repeatPct = +$("dRepeat").value || 0;
@@ -1904,9 +1922,9 @@
   });
   function updateStudyLine() {
     $("studyLineText").textContent = (settings.shuffle ? "Pick many photos; they come one by one in random order" : "Pick many photos; they come one by one in name order") +
-      (settings.blind ? ". You rate each before the app does." : ".");
+      (settings.blind ? ". You rate each before the app does." : ". The app scores each one.");
   }
-  updateStudyLine();
+  setMode(settings.mode);
 
   // ---------- team setup link + QR ----------
   function b64url(s) { return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
@@ -1950,7 +1968,7 @@
     card.className = "card reveal";
     card.innerHTML = "<h3>Join this team?</h3><p class=\"small muted\" style=\"margin:0\">Records will be sent to <b>" + esc(conn.name) + "</b>" +
       (host ? " at <span class=\"num\">" + esc(host) + "</span>" : "") + (cfg.t ? ", trial <b>" + esc(cfg.t) + "</b>" : "") +
-      (cfg.b ? ", with <b>study mode</b> (rate before seeing the app's score)" : "") +
+      (cfg.b ? ", with <b>Study mode</b> (rate before seeing the app's score)" : cfg.b === false ? ", in <b>Scorer mode</b> (the app scores each leaf)" : "") +
       ". Only accept a link from someone you trust.</p><div style=\"display:flex;gap:8px\"><button class=\"btn btn-primary\" type=\"button\">Join team</button><button class=\"btn btn-ghost\" type=\"button\">Ignore</button></div>";
     var btns = card.querySelectorAll("button");
     btns[0].addEventListener("click", function () {
@@ -1960,6 +1978,7 @@
       if (typeof cfg.p === "boolean") settings.uploadPhotos = cfg.p;
       if (typeof cfg.s === "boolean") settings.shuffle = cfg.s;
       if (typeof cfg.h === "number") settings.repeatPct = cfg.h;
+      if (typeof cfg.b === "boolean") setMode(cfg.b ? "study" : "score");
       updateStudyLine();
       Settings.save(settings); updateHeader(); refreshPending(); card.remove();
       toast("Joined. Records now go to " + conn.name);
