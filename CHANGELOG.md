@@ -2,6 +2,10 @@
 
 BLS Leaf Scorer (the app in `app/`). Versions follow `major.minor.patch`; the version is shown in the app under Settings → About.
 
+## 1.4.11 — 29 November 2026
+- **iPhone fix (cause found with the 1.4.10 recorder):** on an iPhone 15 Pro Max the app restarted “while the AI leaf finder was starting”. Since 1.4.2 the app shut the leaf finder down before every photo on iPhone and started it again afterwards; each start makes Safari reserve a new block of memory for the AI engine, and after a few photos the start-up crashed the page (“Check the leaf finder”, a single start, always worked). The leaf finder now starts once per session and stays ready, as on other devices. Tested with the iPhone path: three field photos in a row, one start-up, scores unchanged (67.1%, 53.64%, 58.55%).
+- The lighter mode / switch-off that those restarts had triggered is reset once on the first start of 1.4.11.
+
 ## 1.4.10 — 29 November 2026
 - iPhone 15 Pro Max still restarted in Scorer mode with 1.4.9. To find the exact cause, the restart recorder now tells apart: separating the leaf by colour, the AI leaf finder starting, reading the photo (encoder) and checking candidate spots (decoder), plus scoring; each entry also notes the mode (Study / Scorer, draw first), whether it was inside a loop, and the photo's type, size and pixel size. The message after a restart shows all of it for 12 seconds, and Settings → This phone keeps it.
 

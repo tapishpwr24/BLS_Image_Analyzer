@@ -9,7 +9,7 @@
 
   var MAX_ANALYSIS_SIDE = 2048; // matches the example images (about 2048 px tall)
   var MAX_STORED_SIDE = 1600;   // photos kept on the phone and uploaded
-  var APP_VERSION = "1.4.10";
+  var APP_VERSION = "1.4.11";
   // Anonymous device count (the developer's counter, connectors/usage/Usage.gs).
   // Empty = nothing is sent. See privacy.html for exactly what is counted.
   var USAGE_URL = "https://script.google.com/macros/s/AKfycbzUnQ7eC_t816pBN90tBbGwrWDVfAyqYfQKaQmKhj63SFir5pnCnEuJ6Q7j5VnPJVGl3g/exec";
@@ -729,7 +729,7 @@
     var cropPoly = m.poly.map(function (p) { return { x: p.x - x0, y: p.y - y0 }; });
     var none = { manual: true, reason: "No leaf was found inside your loop. Draw the loop again around the leaf, or outline the leaf by hand." };
     // 1) uniform background (board, paper): taken only when confident and inside the loop
-    trace("colour", { area: "inside the loop" });
+    trace("colour", { area: "inside the loop", mode: settings.mode === "score" ? "Scorer" : "Study" });
     var lf = window.BLSLeafFind ? window.BLSLeafFind.segment(crop.data, cw, ch) : null;
     var viaBoard = null;
     if (lf && lf.mask && lf.confident) {
@@ -1158,6 +1158,12 @@
   // (board photos still work automatically). "Check the leaf finder" switches it back on.
   var finderCrashes = 0, finderOff = false;
   try {
+    // 1.4.11 fixed the cause of the iPhone restarts (the leaf finder was restarted for every
+    // photo): once, forget the lighter mode / switch-off those restarts had set
+    if (!localStorage.getItem("bls-heal-reset-1411")) {
+      ["bls-sam-crashes", "bls-sam-threads", "bls-sam-lowmem"].forEach(function (k) { localStorage.removeItem(k); });
+      localStorage.setItem("bls-heal-reset-1411", "1");
+    }
     finderCrashes = +localStorage.getItem("bls-sam-crashes") || 0;
     if (lastRestart && /^(finder|encoding|searching)$/.test(lastRestart.step)) {
       finderCrashes++;
@@ -1174,9 +1180,12 @@
                    : " The AI leaf finder now uses a lighter mode on this phone.")
       : "") + " Details in Settings → This phone.", 12000);
   }, 2500);
-  function freeLeafFinder() {
-    if (IS_IOS && segModule && segModule.release) segModule.release();
-  }
+  // No longer shuts the AI leaf finder down (1.4.2–1.4.10 did, on iPhone, before every
+  // photo). Starting it again for each photo made Safari reserve a fresh block of memory
+  // for the AI engine every time, and the app restarted "while the AI leaf finder was
+  // starting" after a few photos (iPhone 15 Pro Max, 1.4.10). Now it starts once per
+  // session and stays ready, as on other devices.
+  function freeLeafFinder() { /* kept as a hook; intentionally does nothing */ }
   // As soon as a photo is chosen, start the leaf finder in the background (if it has
   // worked on this phone before), so it is ready by the time it is needed: while the
   // photo is opened and, in Study mode, while the rater scores the leaf.
@@ -1206,8 +1215,6 @@
     if (!settings.finderOk && !(segModule && segModule.wasLoaded && segModule.wasLoaded())) return;
     getSeg().then(function (m) { if (!m.isLoaded()) return m.load(); }).catch(function () { /* the real use reports problems */ });
   }
-  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") freeLeafFinder(); });
-  window.addEventListener("pagehide", freeLeafFinder);
   // Where the last single leaf came from, so "Next leaf" and "Retake" open the same place
   var lastSource = "camInput";
   function openLastSource() { $(lastSource).click(); }
@@ -3515,6 +3522,9 @@
   var APP_DOI = "";   // Zenodo DOI once the first release is archived, e.g. "10.5281/zenodo.1234567"
   var REPO_URL = "https://github.com/tapishpwr24/BLS_Image_Analyzer";
   var CHANGES = [
+    { v: "1.4.11", date: "29 Nov 2026", items: [
+      "iPhone fix: the AI leaf finder now starts once and stays ready, instead of restarting for every photo. Restarting it made the app reopen itself after a few photos (“while the AI leaf finder was starting”)",
+      "If the leaf finder was switched off or slowed down on your phone after those restarts, that is undone once"] },
     { v: "1.4.10", date: "29 Nov 2026", items: [
       "If the app restarts while a leaf is being found, it now says exactly at which step (colour method, AI reading the photo, AI checking spots), in which mode, and with what photo, so the cause can be fixed"] },
     { v: "1.4.9", date: "29 Nov 2026", items: [
