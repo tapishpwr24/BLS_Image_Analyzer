@@ -363,7 +363,9 @@ body.typing .sticky-actions { bottom: 8px; }
 #rateFrame { max-height: 70vh; }
 #rateFrame.tall canvas { height: min(560px, 66vh); }
 #rateFrame.rot canvas { height: min(300px, 40vh); }
-.saved-actions { display: grid; grid-template-columns: 1fr auto; gap: 10px; width: 100%; }
+.saved-actions { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 10px; width: 100%; }
+/* both buttons shrink and wrap on narrow phones instead of pushing the second off screen */
+.saved-actions .btn { min-width: 0; white-space: normal; text-align: center; line-height: 1.2; padding-left: 12px; padding-right: 12px; }
 
 /* ---------- records ---------- */
 .filters { display: grid; grid-template-columns: 1fr auto; gap: 8px; }

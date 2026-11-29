@@ -2,6 +2,10 @@
 
 BLS Leaf Scorer (the app in `app/`). Versions follow `major.minor.patch`; the version is shown in the app under Settings → About.
 
+## 1.4.8 — 29 November 2026
+- A loop drawn with **Mark around the leaf** applies only to the photo it was drawn on. Before, it stayed active and was applied to the next photo scored in Scorer mode, which then reported "No leaf was found inside your loop".
+- After saving, the two buttons (e.g. "Next from gallery (2)" and "Take photo") shrink and wrap on narrow phones; the second was cut off at the right edge on a 375-px screen.
+
 ## 1.4.7 — 29 November 2026
 - Leaf no. goes back to 1 when the next leaf belongs to a different plot (in Study mode the plant ID moves on to the next plot by itself, but the leaf no. kept counting up from the previous plot, e.g. P-105 saved as leaf 3). Same plot: 1, 2, 3… as before. A leaf no. typed by the person is never changed.
 

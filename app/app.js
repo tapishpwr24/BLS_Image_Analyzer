@@ -9,7 +9,7 @@
 
   var MAX_ANALYSIS_SIDE = 2048; // matches the example images (about 2048 px tall)
   var MAX_STORED_SIDE = 1600;   // photos kept on the phone and uploaded
-  var APP_VERSION = "1.4.7";
+  var APP_VERSION = "1.4.8";
   // Anonymous device count (the developer's counter, connectors/usage/Usage.gs).
   // Empty = nothing is sent. See privacy.html for exactly what is counted.
   var USAGE_URL = "https://script.google.com/macros/s/AKfycbzUnQ7eC_t816pBN90tBbGwrWDVfAyqYfQKaQmKhj63SFir5pnCnEuJ6Q7j5VnPJVGl3g/exec";
@@ -279,6 +279,8 @@
     if (!isSample && !appending) requestGps();
     if (!appending) window.scrollTo(0, 0);
     if (!appending) pendingRating = null;
+    // a new photo starts without the previous photo's mark (Study mode also clears it in askRating)
+    if (!appending && !isSample && !asExample) { mark = null; setMarkButtons(); }
     // Let the spinner paint before the pixel loop runs
     if (!isSample && !asExample) trace("opening", { type: blob.type || (name.split(".").pop() || "").toLowerCase(), size: (blob.size / 1048576).toFixed(1) + " MB" });
     setTimeout(function () {
@@ -946,7 +948,8 @@
   function findLeaf(data, m) {
     // the outline the rater already confirmed on the marking screen
     if (m && m.found && data === markData) return Promise.resolve({ found: m.found });
-    if (m && m.poly && m.poly.length >= 3) {
+    // a mark belongs to the photo it was drawn on, never to a later one
+    if (m && m.poly && m.poly.length >= 3 && data === markData) {
       busyText("Finding the leaf…", "Looking only inside the area you marked");
       return findLeafInMark(data, m);
     }
@@ -3470,6 +3473,9 @@
   var APP_DOI = "";   // Zenodo DOI once the first release is archived, e.g. "10.5281/zenodo.1234567"
   var REPO_URL = "https://github.com/tapishpwr24/BLS_Image_Analyzer";
   var CHANGES = [
+    { v: "1.4.8", date: "29 Nov 2026", items: [
+      "A loop drawn with Mark around the leaf now applies only to that photo (it could carry over to the next photo in Scorer mode)",
+      "The two buttons after saving fit on narrow phones (the second was cut off)"] },
     { v: "1.4.7", date: "29 Nov 2026", items: [
       "Leaf no. starts again at 1 when you move to a different plot (it kept counting up from the previous plot). Leaves of the same plot still count 1, 2, 3…"] },
     { v: "1.4.6", date: "29 Nov 2026", items: [
