@@ -2,6 +2,10 @@
 
 BLS Leaf Scorer (the app in `app/`). Versions follow `major.minor.patch`; the version is shown in the app under Settings → About.
 
+## 1.4.12 — 29 November 2026
+- **Zoom into photos.** Tapping the leaf photo on the rating screen (Study mode), the result photo (Classified or Original) or the photo in a record's details opens it full screen: pinch with two fingers to zoom (up to 8×), drag with one finger to move, double-tap to zoom in 3× or back to fit; − / Fit / + buttons, mouse wheel and keyboard (+, −, 0) on a computer. Close, Esc or the phone's back button returns to the same screen. A "Tap to zoom" badge marks these photos.
+- The viewer only draws the photo that is already on screen (no scoring, nothing revealed), so a Study-mode rating stays blind. Not on the marking screen, where finger moves draw the loop.
+
 ## 1.4.11 — 29 November 2026
 - **iPhone fix (cause found with the 1.4.10 recorder):** on an iPhone 15 Pro Max the app restarted “while the AI leaf finder was starting”. Since 1.4.2 the app shut the leaf finder down before every photo on iPhone and started it again afterwards; each start makes Safari reserve a new block of memory for the AI engine, and after a few photos the start-up crashed the page (“Check the leaf finder”, a single start, always worked). The leaf finder now starts once per session and stays ready, as on other devices. Tested with the iPhone path: three field photos in a row, one start-up, scores unchanged (67.1%, 53.64%, 58.55%).
 - The lighter mode / switch-off that those restarts had triggered is reset once on the first start of 1.4.11.

@@ -9,7 +9,7 @@
 
   var MAX_ANALYSIS_SIDE = 2048; // matches the example images (about 2048 px tall)
   var MAX_STORED_SIDE = 1600;   // photos kept on the phone and uploaded
-  var APP_VERSION = "1.4.11";
+  var APP_VERSION = "1.4.12";
   // Anonymous device count (the developer's counter, connectors/usage/Usage.gs).
   // Empty = nothing is sent. See privacy.html for exactly what is counted.
   var USAGE_URL = "https://script.google.com/macros/s/AKfycbzUnQ7eC_t816pBN90tBbGwrWDVfAyqYfQKaQmKhj63SFir5pnCnEuJ6Q7j5VnPJVGl3g/exec";
@@ -63,6 +63,149 @@
     var top = ovStack.pop();
     if (top) top.close();
   });
+
+  // ---------- full-screen photo viewer: pinch / double-tap / wheel zoom ----------
+  // Shows a copy of a photo canvas that is already on screen (rating photo, result photo,
+  // record photo). It only displays pixels: nothing is scored or revealed by opening it.
+  var zv = null;
+  function zoomClamp() {
+    var maxS = Math.max(zv.fit * 8, 4);
+    zv.s = Math.min(maxS, Math.max(zv.fit, zv.s));
+    var iw = zv.src.width * zv.s, ih = zv.src.height * zv.s;
+    zv.tx = iw <= zv.w ? (zv.w - iw) / 2 : Math.min(0, Math.max(zv.w - iw, zv.tx));
+    zv.ty = ih <= zv.h ? (zv.h - ih) / 2 : Math.min(0, Math.max(zv.h - ih, zv.ty));
+  }
+  function zoomDraw() {
+    if (!zv) return;
+    zoomClamp();
+    var c = $("zoomCanvas"), cx = c.getContext("2d");
+    cx.setTransform(1, 0, 0, 1, 0, 0);
+    cx.clearRect(0, 0, c.width, c.height);
+    cx.imageSmoothingEnabled = zv.s / zv.fit < 3;     // crisp pixels when far in
+    cx.setTransform(zv.dpr * zv.s, 0, 0, zv.dpr * zv.s, zv.dpr * zv.tx, zv.dpr * zv.ty);
+    cx.drawImage(zv.src, 0, 0);
+    var lvl = zv.s / zv.fit;
+    $("zoomLevel").textContent = (lvl < 9.95 ? Math.round(lvl * 10) / 10 : Math.round(lvl)) + "×";
+  }
+  function zoomAt(ns, px, py) {   // new scale, keeping the point (px, py) of the stage still
+    var k = ns / zv.s;
+    zv.tx = px - (px - zv.tx) * k; zv.ty = py - (py - zv.ty) * k; zv.s = ns;
+    zoomDraw();
+  }
+  function zoomSize() {
+    if (!zv) return;
+    var st = $("zoomStage"), r = st.getBoundingClientRect(), c = $("zoomCanvas");
+    var oldFit = zv.fit, rel = zv.fit ? zv.s / zv.fit : 1;
+    zv.w = r.width; zv.h = r.height;
+    c.width = Math.round(r.width * zv.dpr); c.height = Math.round(r.height * zv.dpr);
+    c.style.width = r.width + "px"; c.style.height = r.height + "px";
+    zv.fit = Math.min(zv.w / zv.src.width, zv.h / zv.src.height);
+    if (!oldFit) { zv.s = zv.fit; zv.tx = 0; zv.ty = 0; } else zv.s = zv.fit * rel;
+    zoomDraw();
+  }
+  function openZoom(src, title) {
+    if (!src || !src.width || !src.height) return;
+    zv = { src: src, dpr: Math.min(window.devicePixelRatio || 1, 2), w: 0, h: 0, fit: 0, s: 1, tx: 0, ty: 0, pts: new Map(), pinch: null, pan: null, lastTap: 0, moved: false };
+    $("zoomTitle").textContent = title || "Photo";
+    $("zoomView").hidden = false;
+    document.body.style.overflow = "hidden";
+    ovPush("zoom", closeZoom);
+    zoomSize();
+    $("zoomClose").focus();
+  }
+  function closeZoom() {
+    if (!zv) return;
+    ovPop("zoom");
+    zv = null;
+    $("zoomView").hidden = true;
+    var c = $("zoomCanvas"); c.width = 1; c.height = 1;      // free the copy
+    // the record details sheet keeps the page locked while it is open
+    document.body.style.overflow = $("sheetRoot").firstChild ? "hidden" : "";
+  }
+  (function zoomEvents() {
+    var c = $("zoomCanvas");
+    function local(e) { var r = c.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+    function pinchState() {
+      var p = Array.from(zv.pts.values()), a = p[0], b = p[1];
+      return { d: Math.hypot(b.x - a.x, b.y - a.y) || 1, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, s: zv.s, tx: zv.tx, ty: zv.ty };
+    }
+    c.addEventListener("pointerdown", function (e) {
+      if (!zv) return;
+      try { c.setPointerCapture(e.pointerId); } catch (err) { /* older browsers */ }
+      zv.pts.set(e.pointerId, local(e));
+      if (zv.pts.size === 2) { zv.pinch = pinchState(); zv.pan = null; zv.moved = true; }
+      else if (zv.pts.size === 1) { var p = local(e); zv.pan = { x: p.x, y: p.y, tx: zv.tx, ty: zv.ty, x0: p.x, y0: p.y }; zv.moved = false; }
+      e.preventDefault();
+    });
+    c.addEventListener("pointermove", function (e) {
+      if (!zv || !zv.pts.has(e.pointerId)) return;
+      zv.pts.set(e.pointerId, local(e));
+      if (zv.pinch && zv.pts.size >= 2) {
+        var q = pinchState(), p0 = zv.pinch, ns = p0.s * q.d / p0.d, k = ns / p0.s;
+        // the image point under the old midpoint follows the fingers' new midpoint
+        zv.s = ns; zv.tx = q.mx - (p0.mx - p0.tx) * k; zv.ty = q.my - (p0.my - p0.ty) * k;
+        zoomDraw();
+      } else if (zv.pan) {
+        var p = local(e);
+        if (Math.abs(p.x - zv.pan.x0) + Math.abs(p.y - zv.pan.y0) > 8) zv.moved = true;
+        zv.tx = zv.pan.tx + (p.x - zv.pan.x); zv.ty = zv.pan.ty + (p.y - zv.pan.y);
+        zoomDraw();
+      }
+      e.preventDefault();
+    });
+    function up(e) {
+      if (!zv || !zv.pts.has(e.pointerId)) return;
+      var p = local(e);
+      zv.pts.delete(e.pointerId);
+      if (zv.pts.size === 1) {          // one finger left after a pinch: carry on moving with it
+        var rest = Array.from(zv.pts.values())[0];
+        zv.pinch = null; zv.pan = { x: rest.x, y: rest.y, tx: zv.tx, ty: zv.ty, x0: rest.x, y0: rest.y };
+        return;
+      }
+      if (zv.pts.size === 0) {
+        zv.pinch = null; zv.pan = null;
+        if (e.type === "pointerup" && !zv.moved) {   // a tap: two quick taps zoom in / back out
+          var now = Date.now();
+          if (now - zv.lastTap < 320) {
+            zv.lastTap = 0;
+            if (zv.s > zv.fit * 1.05) { zv.s = zv.fit; zoomDraw(); } else zoomAt(zv.fit * 3, p.x, p.y);
+          } else zv.lastTap = now;
+        }
+      }
+    }
+    c.addEventListener("pointerup", up);
+    c.addEventListener("pointercancel", up);
+    c.addEventListener("wheel", function (e) {
+      if (!zv) return;
+      e.preventDefault();
+      var p = local(e);
+      zoomAt(zv.s * Math.exp(-e.deltaY * 0.0015), p.x, p.y);
+    }, { passive: false });
+    function step(f) { if (zv) zoomAt(zv.s * f, zv.w / 2, zv.h / 2); }
+    $("zoomIn").addEventListener("click", function () { step(1.6); });
+    $("zoomOut").addEventListener("click", function () { step(1 / 1.6); });
+    $("zoomFit").addEventListener("click", function () { if (zv) { zv.s = zv.fit; zoomDraw(); } });
+    $("zoomClose").addEventListener("click", closeZoom);
+    window.addEventListener("resize", zoomSize);
+    // keys: Esc closes only the viewer (not the record sheet under it); + / − / 0 zoom
+    window.addEventListener("keydown", function (e) {
+      if (!zv) return;
+      if (e.key === "Escape") { e.stopImmediatePropagation(); e.preventDefault(); closeZoom(); }
+      else if (e.key === "+" || e.key === "=") step(1.6);
+      else if (e.key === "-") step(1 / 1.6);
+      else if (e.key === "0") $("zoomFit").click();
+    }, true);
+    // photos that open the viewer
+    function hook(el, title) {
+      el.addEventListener("click", function () { openZoom(el, typeof title === "function" ? title() : title); });
+    }
+    hook($("rateCanvas"), "Leaf photo");
+    hook($("leafCanvas"), function () { var on = document.querySelector('[data-view][aria-pressed="true"]'); return on ? on.textContent.trim() + " leaf" : "Leaf photo"; });
+    $("sheetRoot").addEventListener("click", function (e) {
+      var cv = e.target.closest && e.target.closest(".sheet-img canvas");
+      if (cv) openZoom(cv, "Classified leaf");
+    });
+  })();
 
   // Privacy notice inside the app (a new tab has no way back in an installed app)
   function openPrivacy() {
@@ -3522,6 +3665,9 @@
   var APP_DOI = "";   // Zenodo DOI once the first release is archived, e.g. "10.5281/zenodo.1234567"
   var REPO_URL = "https://github.com/tapishpwr24/BLS_Image_Analyzer";
   var CHANGES = [
+    { v: "1.4.12", date: "29 Nov 2026", items: [
+      "Zoom into photos: tap the leaf photo (rating screen, result and record details) to open it full screen. Pinch with two fingers to zoom up to 8×, drag to move, double-tap to zoom in or back out. Close or the back button returns",
+      "The viewer only shows the photo, so a Study-mode rating stays blind"] },
     { v: "1.4.11", date: "29 Nov 2026", items: [
       "iPhone fix: the AI leaf finder now starts once and stays ready, instead of restarting for every photo. Restarting it made the app reopen itself after a few photos (“while the AI leaf finder was starting”)",
       "If the leaf finder was switched off or slowed down on your phone after those restarts, that is undone once"] },

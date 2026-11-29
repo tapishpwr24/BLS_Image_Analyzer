@@ -698,6 +698,25 @@ body:has(#splash) .welcome-leaf path { animation-play-state: paused; }
 .lab-chip { flex: none; background: #fff; border-radius: 14px; padding: 5px; }
 .lab-chip img { width: 72px; height: auto; display: block; }
 
+/* ---- full-screen photo viewer with pinch zoom ---- */
+.zoomview { position: fixed; inset: 0; z-index: 92; background: #050806; color: #eef4ec; display: grid; grid-template-rows: auto 1fr auto;
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+.zoom-bar { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 10px 14px; }
+.zoom-bar b { display: block; font-size: 16px; }
+.zoom-bar span { font-size: 12.5px; color: #a9c4b0; }
+.zoom-level { font-size: 14px !important; color: #eef4ec !important; min-width: 40px; text-align: right; }
+.zoomview .btn { background: rgba(255,255,255,0.1); color: #eef4ec; border: 1px solid rgba(255,255,255,0.18); }
+.zoom-close { background: #eef4ec !important; color: #0e2318 !important; }
+.zoom-stage { position: relative; overflow: hidden; touch-action: none; }
+.zoom-stage canvas { position: absolute; inset: 0; touch-action: none; cursor: grab; }
+.zoom-tools { display: flex; justify-content: center; gap: 10px; padding: 10px 14px 14px; }
+.zoom-tools .btn { min-width: 64px; font-size: 18px; }
+/* "Tap to zoom" badge on photos that open the viewer */
+.zoomable { position: relative; cursor: zoom-in; }
+.zoom-badge { position: absolute; right: 10px; bottom: 10px; z-index: 2; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px;
+  background: rgba(10,20,14,0.72); color: #eef4ec; font-size: 13px; font-weight: 600; pointer-events: none; }
+.zoom-badge svg { width: 15px; height: 15px; }
+
 /* ---- privacy notice shown inside the app ---- */
 .docview { position: fixed; inset: 0; z-index: 95; background: var(--bg); display: grid; grid-template-rows: auto 1fr;
   padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
@@ -918,7 +937,7 @@ body:has(#splash) .welcome-leaf path { animation-play-state: paused; }
           <span class="blind-tag">App score hidden</span>
         </div>
         <div class="specimen">
-          <div class="leaf-frame" id="rateFrame"><canvas id="rateCanvas" aria-label="Original photo"></canvas></div>
+          <div class="zoomable"><div class="leaf-frame" id="rateFrame"><canvas id="rateCanvas" aria-label="Original photo"></canvas></div><span class="zoom-badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8M10.5 7.5v6M7.5 10.5h6"/></svg>Tap to zoom</span></div>
           <div class="spec-label" aria-hidden="true"><span>Plant</span><b id="specPlot">–</b><span id="specMeta"></span></div>
         </div>
         <div class="mark-row">
@@ -1010,7 +1029,7 @@ body:has(#splash) .welcome-leaf path { animation-play-state: paused; }
           </div>
           <span class="small muted num" id="dims"></span>
         </div>
-        <div class="leaf-frame" id="leafFrame"><canvas id="leafCanvas"></canvas></div>
+        <div class="zoomable"><div class="leaf-frame" id="leafFrame"><canvas id="leafCanvas"></canvas></div><span class="zoom-badge" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8M10.5 7.5v6M7.5 10.5h6"/></svg>Tap to zoom</span></div>
         <div class="sections" id="sections"></div>
         <input id="secInput" type="file" accept="image/*" capture="environment" hidden>
         <p class="small muted" style="margin:0">Green healthy · yellow chlorotic · red necrotic. Leaf too long for one photo? Use <b>Add section</b> to photograph the rest; the score covers all sections.</p>
@@ -1481,6 +1500,20 @@ body:has(#splash) .welcome-leaf path { animation-play-state: paused; }
       <div class="g-dots" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
       <button class="btn btn-primary" type="button" id="gNext">Next</button>
     </div>
+  </div>
+</div>
+
+<div class="zoomview" id="zoomView" hidden role="dialog" aria-modal="true" aria-labelledby="zoomTitle">
+  <div class="zoom-bar">
+    <div><b id="zoomTitle">Photo</b><span id="zoomHint">Pinch or double-tap to zoom · drag to move</span></div>
+    <span class="zoom-level num" id="zoomLevel">1×</span>
+    <button class="btn btn-sm zoom-close" type="button" id="zoomClose">Close</button>
+  </div>
+  <div class="zoom-stage" id="zoomStage"><canvas id="zoomCanvas" aria-label="Zoomable photo"></canvas></div>
+  <div class="zoom-tools">
+    <button class="btn btn-sm" type="button" id="zoomOut" aria-label="Zoom out">−</button>
+    <button class="btn btn-sm" type="button" id="zoomFit">Fit</button>
+    <button class="btn btn-sm" type="button" id="zoomIn" aria-label="Zoom in">+</button>
   </div>
 </div>
 
