@@ -61,7 +61,8 @@ function busy(p, what) {
   });
 }
 function run(which, feeds) {
-  return busy(call({ type: "run", which, feeds }).then((m) => m.outputs), "searching");
+  // the recorder tells reading the photo (encoder) apart from checking candidate spots (decoder)
+  return busy(call({ type: "run", which, feeds }).then((m) => m.outputs), which === "enc" ? "encoding" : "searching");
 }
 // Used by every model call: loads the model again if it was released in between
 async function encRun(feeds) { await load(); return run("enc", feeds); }

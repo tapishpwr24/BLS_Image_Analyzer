@@ -2,6 +2,9 @@
 
 BLS Leaf Scorer (the app in `app/`). Versions follow `major.minor.patch`; the version is shown in the app under Settings → About.
 
+## 1.4.10 — 29 November 2026
+- iPhone 15 Pro Max still restarted in Scorer mode with 1.4.9. To find the exact cause, the restart recorder now tells apart: separating the leaf by colour, the AI leaf finder starting, reading the photo (encoder) and checking candidate spots (decoder), plus scoring; each entry also notes the mode (Study / Scorer, draw first), whether it was inside a loop, and the photo's type, size and pixel size. The message after a restart shows all of it for 12 seconds, and Settings → This phone keeps it.
+
 ## 1.4.9 — 29 November 2026
 - **Scorer mode: “Draw around the leaf before scoring”** (switch on the Analyze card, remembered). After a photo is picked, the marking screen opens; the AI leaf finder looks only inside the loop; after **Looks right** the leaf is scored with exactly that outline (no further AI run). **Cancel** returns to Analyze with nothing scored.
 - iPhone: in the marked path the AI leaf finder runs once, inside the loop, instead of also on the whole photo (one run instead of two, less memory). The person confirms the outline in any case. Tested on field photo 408 (hand-held leaf): 62.91% / 8 with the loop-only search vs 62.97% / 8 with both searches.

@@ -9,7 +9,7 @@
 
   var MAX_ANALYSIS_SIDE = 2048; // matches the example images (about 2048 px tall)
   var MAX_STORED_SIDE = 1600;   // photos kept on the phone and uploaded
-  var APP_VERSION = "1.4.9";
+  var APP_VERSION = "1.4.10";
   // Anonymous device count (the developer's counter, connectors/usage/Usage.gs).
   // Empty = nothing is sent. See privacy.html for exactly what is counted.
   var USAGE_URL = "https://script.google.com/macros/s/AKfycbzUnQ7eC_t816pBN90tBbGwrWDVfAyqYfQKaQmKhj63SFir5pnCnEuJ6Q7j5VnPJVGl3g/exec";
@@ -31,11 +31,11 @@
   function scoreColor(s) { return "var(--s" + s + ")"; }
   function fmtPct(x) { return (x == null ? "–" : (Math.round(x * 10) / 10).toFixed(1) + "%"); }
   var toastTimer = null;
-  function toast(msg) {
+  function toast(msg, ms) {
     var t = $("toast");
     t.textContent = msg; t.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { t.hidden = true; }, 3200);
+    toastTimer = setTimeout(function () { t.hidden = true; }, ms || 3200);
   }
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
@@ -284,7 +284,8 @@
     // a new photo starts without the previous photo's mark (Study mode also clears it in askRating)
     if (!appending && !isSample && !asExample) { mark = null; setMarkButtons(); }
     // Let the spinner paint before the pixel loop runs
-    if (!isSample && !asExample) trace("opening", { type: blob.type || (name.split(".").pop() || "").toLowerCase(), size: (blob.size / 1048576).toFixed(1) + " MB" });
+    if (!isSample && !asExample) trace("opening", { type: blob.type || (name.split(".").pop() || "").toLowerCase(), size: (blob.size / 1048576).toFixed(1) + " MB",
+      mode: (settings.mode === "score" ? "Scorer" : "Study") + (markFirstNow ? " + draw first" : ""), dims: "" });
     setTimeout(function () {
       decode(blob).then(function (bmp) {
         if (!isSample && !asExample) trace("scaling", { dims: bmp.width + "×" + bmp.height });
@@ -728,6 +729,7 @@
     var cropPoly = m.poly.map(function (p) { return { x: p.x - x0, y: p.y - y0 }; });
     var none = { manual: true, reason: "No leaf was found inside your loop. Draw the loop again around the leaf, or outline the leaf by hand." };
     // 1) uniform background (board, paper): taken only when confident and inside the loop
+    trace("colour", { area: "inside the loop" });
     var lf = window.BLSLeafFind ? window.BLSLeafFind.segment(crop.data, cw, ch) : null;
     var viaBoard = null;
     if (lf && lf.mask && lf.confident) {
@@ -1006,6 +1008,7 @@
     if (isCroppedLeaf(data)) return Promise.resolve({ found: null });
     // Same leaf finding as the Python analyzer (leaffind.js): any uniform background,
     // labels / tape / glare dropped, only leaf-shaped pieces kept
+    trace("colour");
     var lf = window.BLSLeafFind ? window.BLSLeafFind.segment(data.data, data.width, data.height) : null;
     var bgFound = lf && lf.mask ? { roi: lf.mask, method: "background", labels: lf.labels, leafCount: lf.leafCount, info: lf.info } : null;
     if (bgFound && lf.confident) return Promise.resolve({ found: bgFound });
@@ -1020,7 +1023,6 @@
       return m.load(function (f) { if (!known) busyText("Getting the leaf finder ready…", "First time only: downloading " + Math.round(f * 100) + "% of 25 MB"); })
         .then(function () {
           busyText("Finding the leaf…", "The AI leaf finder is separating the leaf from the background");
-          trace("searching");
           var fresh = function () { return m.embed(data).then(function (h) { samCache.set(data, h); return h; }); };
           var cached = samCache.get(data);
           return cached ? Promise.resolve(cached).catch(fresh) : fresh();
@@ -1145,8 +1147,10 @@
   })();
   function restartText(t) {
     var steps = { picker: "the photo picker or camera was open", opening: "the photo was being opened", scaling: "the photo was being scaled down",
-      finder: "the leaf finder was starting", searching: "the leaf finder was searching", scoring: "the leaf was being scored" };
-    return "The app restarted while " + (steps[t.step] || t.step) + (t.type || t.size ? " (" + [t.type, t.size, t.dims].filter(Boolean).join(", ") + ")" : "") + ", app " + t.v + ".";
+      colour: "the leaf was being separated by colour", finder: "the AI leaf finder was starting", encoding: "the AI leaf finder was reading the photo",
+      searching: "the AI leaf finder was checking candidate spots", scoring: "the leaf was being scored" };
+    var bits = [t.mode, t.area, t.type, t.size, t.dims].filter(Boolean);
+    return "The app restarted while " + (steps[t.step] || t.step) + (bits.length ? " (" + bits.join(", ") + ")" : "") + ", app " + t.v + ".";
   }
   // Self-healing: a restart while the AI leaf finder was working means it is too heavy
   // for this phone. 1st time: switch it to a lighter mode (one thread, no memory
@@ -1155,7 +1159,7 @@
   var finderCrashes = 0, finderOff = false;
   try {
     finderCrashes = +localStorage.getItem("bls-sam-crashes") || 0;
-    if (lastRestart && /^(finder|searching)$/.test(lastRestart.step)) {
+    if (lastRestart && /^(finder|encoding|searching)$/.test(lastRestart.step)) {
       finderCrashes++;
       localStorage.setItem("bls-sam-crashes", String(finderCrashes));
       localStorage.setItem("bls-sam-threads", "1");
@@ -1164,11 +1168,11 @@
   } catch (e) { /* ignore */ }
   finderOff = finderCrashes >= 2;
   if (lastRestart) setTimeout(function () {
-    var finderStep = /^(finder|searching)$/.test(lastRestart.step);
-    toast(finderStep
-      ? (finderOff ? "The AI leaf finder made the app restart again, so it is switched off on this phone: you'll outline field leaves by hand. Board photos still work automatically."
-                   : "The app restarted while the AI leaf finder was working. It now uses a lighter mode on this phone.")
-      : restartText(lastRestart) + " Details in Settings → This phone.");
+    var finderStep = /^(finder|encoding|searching)$/.test(lastRestart.step);
+    toast(restartText(lastRestart) + (finderStep
+      ? (finderOff ? " The AI leaf finder is now switched off on this phone: outline field leaves by hand (board photos still work automatically)."
+                   : " The AI leaf finder now uses a lighter mode on this phone.")
+      : "") + " Details in Settings → This phone.", 12000);
   }, 2500);
   function freeLeafFinder() {
     if (IS_IOS && segModule && segModule.release) segModule.release();
@@ -2250,7 +2254,7 @@
       // the model reports when it is starting / working, so a restart in the middle is recognised
       if (m.onActivity) m.onActivity(function (what) {
         if (what) trace(what);
-        else { try { if (/^(finder|searching)$/.test((JSON.parse(localStorage.getItem("bls-trace") || "{}")).step)) trace(null); } catch (e) { /* ignore */ } }
+        else { try { if (/^(finder|encoding|searching)$/.test((JSON.parse(localStorage.getItem("bls-trace") || "{}")).step)) trace(null); } catch (e) { /* ignore */ } }
       });
       return m;
     });
@@ -3511,6 +3515,8 @@
   var APP_DOI = "";   // Zenodo DOI once the first release is archived, e.g. "10.5281/zenodo.1234567"
   var REPO_URL = "https://github.com/tapishpwr24/BLS_Image_Analyzer";
   var CHANGES = [
+    { v: "1.4.10", date: "29 Nov 2026", items: [
+      "If the app restarts while a leaf is being found, it now says exactly at which step (colour method, AI reading the photo, AI checking spots), in which mode, and with what photo, so the cause can be fixed"] },
     { v: "1.4.9", date: "29 Nov 2026", items: [
       "Scorer mode: new switch “Draw around the leaf before scoring”. The marking screen opens for each photo, the AI leaf finder looks only inside your loop, and the leaf is scored with the outline you confirmed",
       "iPhone: marking runs the AI leaf finder once (inside the loop) instead of twice, using less memory"] },
