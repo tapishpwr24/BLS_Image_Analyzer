@@ -2,6 +2,11 @@
 
 BLS Leaf Scorer (the app in `app/`). Versions follow `major.minor.patch`; the version is shown in the app under Settings → About.
 
+## 1.4.9 — 29 November 2026
+- **Scorer mode: “Draw around the leaf before scoring”** (switch on the Analyze card, remembered). After a photo is picked, the marking screen opens; the AI leaf finder looks only inside the loop; after **Looks right** the leaf is scored with exactly that outline (no further AI run). **Cancel** returns to Analyze with nothing scored.
+- iPhone: in the marked path the AI leaf finder runs once, inside the loop, instead of also on the whole photo (one run instead of two, less memory). The person confirms the outline in any case. Tested on field photo 408 (hand-held leaf): 62.91% / 8 with the loop-only search vs 62.97% / 8 with both searches.
+- Test switch `bls-test-ios` (localStorage) runs the iPhone code path on a computer.
+
 ## 1.4.8 — 29 November 2026
 - A loop drawn with **Mark around the leaf** applies only to the photo it was drawn on. Before, it stayed active and was applied to the next photo scored in Scorer mode, which then reported "No leaf was found inside your loop".
 - After saving, the two buttons (e.g. "Next from gallery (2)" and "Take photo") shrink and wrap on narrow phones; the second was cut off at the right edge on a 375-px screen.

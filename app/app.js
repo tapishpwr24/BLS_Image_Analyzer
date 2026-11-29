@@ -9,7 +9,7 @@
 
   var MAX_ANALYSIS_SIDE = 2048; // matches the example images (about 2048 px tall)
   var MAX_STORED_SIDE = 1600;   // photos kept on the phone and uploaded
-  var APP_VERSION = "1.4.8";
+  var APP_VERSION = "1.4.9";
   // Anonymous device count (the developer's counter, connectors/usage/Usage.gs).
   // Empty = nothing is sent. See privacy.html for exactly what is counted.
   var USAGE_URL = "https://script.google.com/macros/s/AKfycbzUnQ7eC_t816pBN90tBbGwrWDVfAyqYfQKaQmKhj63SFir5pnCnEuJ6Q7j5VnPJVGl3g/exec";
@@ -275,6 +275,8 @@
     if (!isSample && !asExample) prewarmLeafFinder();
     // Study mode: the rater scores the original photo before the app scores it
     var blindNow = !!settings.blind && !isSample && !asExample && !appending;
+    // Scorer mode, "Draw around the leaf before scoring" on: the person marks the leaf first
+    var markFirstNow = !blindNow && !!settings.markFirst && !isSample && !asExample && !appending;
     if (appending) $("busy").hidden = false; else analyzeState("busy");
     if (!isSample && !appending) requestGps();
     if (!appending) window.scrollTo(0, 0);
@@ -287,6 +289,18 @@
       decode(blob).then(function (bmp) {
         if (!isSample && !asExample) trace("scaling", { dims: bmp.width + "×" + bmp.height });
         var data = toImageData(bmp, MAX_ANALYSIS_SIDE);
+        if (!blindNow && markFirstNow) {
+          trace(null);   // waiting for the person to draw: nothing in progress
+          return askMark(data).then(function (kept) {
+            if (!kept) {   // cancelled: back to the start, nothing scored
+              current = null; analyzeState("capture");
+              if (batch.active) nextInQueue();
+              return;
+            }
+            analyzeState("busy");
+            return new Promise(function (res) { setTimeout(res, 30); }).then(function () { return scorePhoto(data); });
+          });
+        }
         if (!blindNow) return scorePhoto(data);
         trace(null);   // waiting for the rater: nothing in progress
         // while the rater scores the leaf, the leaf finder prepares this photo in the background
@@ -496,6 +510,18 @@
   var mark = null;        // { poly: [{x, y}, …] } in image pixels, for the photo being rated
   var markData = null;    // that photo
   var mk = null;          // drawing state while the marker is open
+  var mkDone = null;      // Scorer mode "draw around the leaf first": resolves true (outline kept) or false (cancelled)
+  // Scorer mode with "Draw around the leaf before scoring": the marker opens for the new
+  // photo; scoring then uses exactly the outline the person confirmed
+  $("markFirst").checked = !!settings.markFirst;
+  $("markFirst").addEventListener("change", function () {
+    settings.markFirst = $("markFirst").checked; Settings.save(settings);
+    toast(settings.markFirst ? "You’ll draw around each leaf before it is scored" : "The app finds the leaf by itself");
+  });
+  function askMark(data) {
+    markData = data; mark = null; setMarkButtons();
+    return new Promise(function (resolve) { mkDone = resolve; openMarker(); });
+  }
   function setMarkButtons() {
     $("markLabel").textContent = mark ? (mark.found ? "Leaf marked: change" : "Marked: change the loop") : "Mark around the leaf";
     $("markBtn").classList.toggle("marked", !!mark);
@@ -547,7 +573,8 @@
   }
   function openMarker() {
     if (!markData) return;
-    wholePhotoLeaf(markData).catch(function () {});   // start the whole-photo search while the rater draws
+    // start the whole-photo search while the rater draws (not on iPhone: memory, see findLeafInMark)
+    if (!IS_IOS) wholePhotoLeaf(markData).catch(function () {});
     var tmp = document.createElement("canvas");
     tmp.width = markData.width; tmp.height = markData.height;
     tmp.getContext("2d").putImageData(markData, 0, 0);
@@ -569,7 +596,11 @@
     markerDraw();
     ovPush("marker", closeMarker);
   }
-  function closeMarker() { ovPop("marker"); $("marker").hidden = true; document.body.style.overflow = ""; mk = null; }
+  function closeMarker() {
+    ovPop("marker"); $("marker").hidden = true; document.body.style.overflow = ""; mk = null;
+    var d = mkDone; mkDone = null;
+    if (d) d(false);   // closed without keeping an outline (Cancel, back button)
+  }
   function markerPoint(ev) {
     var r = $("markerCanvas").getBoundingClientRect();
     return { x: Math.max(0, Math.min(r.width, ev.clientX - r.left)), y: Math.max(0, Math.min(r.height, ev.clientY - r.top)) };
@@ -622,7 +653,10 @@
     if (!mk || !mk.closed) return;
     if (mk.found) {   // second tap: the rater accepts the outline
       mark = { poly: mk.poly, found: mk.found };
-      closeMarker(); setMarkButtons(); drawRateMark();
+      var done = mkDone; mkDone = null;
+      closeMarker(); setMarkButtons();
+      if (done) { toast("Leaf outline kept. Scoring the leaf…"); done(true); return; }
+      drawRateMark();
       toast("Leaf outline kept. Now rate the leaf.");
       return;
     }
@@ -674,6 +708,9 @@
     for (var q = 3; q < la.length; q += 4) if (la[q] > 0) loopPx++;
     // 0) the whole-photo leaf finder (started in the background when the marker opened): if the
     //    leaf it found lies inside the loop, that is the leaf the rater meant
+    // iPhone: only the search inside the loop (one AI run instead of two; the person checks
+    // the outline anyway), to keep memory low; iPhones restarted the app here
+    if (IS_IOS) return searchInLoop();
     return wholePhotoLeaf(data).then(function (a) {
       if (a && a.roi) {
         var tot = 0, inL = 0;
@@ -1078,6 +1115,7 @@
   // So on iPhone the AI leaf finder is shut down (all its memory freed) before that
   // happens; it starts again from the cached files when the next photo needs it.
   var IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  try { if (localStorage.getItem("bls-test-ios") === "1") IS_IOS = true; } catch (e) { /* ignore */ }   // to test the iPhone path on a computer
   // iPhone/iPad: ask only for JPEG/PNG, as before 1.4.0. The iPhone then converts its
   // HEIC photos to JPEG when they are picked. Listing HEIC made it hand over the
   // original HEIC, which Safari decodes with far more memory and the app restarted.
@@ -3473,6 +3511,9 @@
   var APP_DOI = "";   // Zenodo DOI once the first release is archived, e.g. "10.5281/zenodo.1234567"
   var REPO_URL = "https://github.com/tapishpwr24/BLS_Image_Analyzer";
   var CHANGES = [
+    { v: "1.4.9", date: "29 Nov 2026", items: [
+      "Scorer mode: new switch “Draw around the leaf before scoring”. The marking screen opens for each photo, the AI leaf finder looks only inside your loop, and the leaf is scored with the outline you confirmed",
+      "iPhone: marking runs the AI leaf finder once (inside the loop) instead of twice, using less memory"] },
     { v: "1.4.8", date: "29 Nov 2026", items: [
       "A loop drawn with Mark around the leaf now applies only to that photo (it could carry over to the next photo in Scorer mode)",
       "The two buttons after saving fit on narrow phones (the second was cut off)"] },

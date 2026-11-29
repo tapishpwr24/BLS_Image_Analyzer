@@ -155,6 +155,10 @@ h3 { font: 700 16px/1.3 var(--font-display); margin: 0; letter-spacing: 0.01em; 
 .card .mode-switch button { color: var(--ink-2); }
 .card .mode-switch button[aria-checked="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
 body.mode-score [data-only="study"], body:not(.mode-score) [data-only="score"] { display: none !important; }
+.mark-first { display: grid; grid-template-columns: 28px 1fr; gap: 12px; align-items: start; padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: var(--board-ink); cursor: pointer; }
+.mark-first input { width: 24px; height: 24px; margin: 2px 0 0; accent-color: var(--straw); }
+.mark-first b { display: block; font-size: 15px; }
+.mark-first small { display: block; font-size: 13px; color: var(--board-ink-2); margin-top: 2px; line-height: 1.35; }
 
 .bg-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: rgba(0,0,0,0.25); }
 .bg-mode button { border: 0; background: transparent; color: var(--board-ink-2); padding: 9px 8px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
@@ -850,6 +854,10 @@ body:has(#splash) .welcome-leaf path { animation-play-state: paused; }
         <button type="button" role="radio" data-mode="study"><b>Study mode</b><small>I rate first, then the app</small></button>
         <button type="button" role="radio" data-mode="score"><b>Scorer mode</b><small>App score only</small></button>
       </div>
+      <label class="mark-first" data-only="score">
+        <input type="checkbox" id="markFirst">
+        <span><b>Draw around the leaf before scoring</b><small>The app looks only inside your loop. Best for field photos with hands or other plants.</small></span>
+      </label>
       <div class="capture-actions">
         <label class="btn btn-camera" for="camInput">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
