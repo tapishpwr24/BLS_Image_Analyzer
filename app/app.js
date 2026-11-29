@@ -9,7 +9,7 @@
 
   var MAX_ANALYSIS_SIDE = 2048; // matches the example images (about 2048 px tall)
   var MAX_STORED_SIDE = 1600;   // photos kept on the phone and uploaded
-  var APP_VERSION = "1.4.12";
+  var APP_VERSION = "1.4.13";
   // Anonymous device count (the developer's counter, connectors/usage/Usage.gs).
   // Empty = nothing is sent. See privacy.html for exactly what is counted.
   var USAGE_URL = "https://script.google.com/macros/s/AKfycbzUnQ7eC_t816pBN90tBbGwrWDVfAyqYfQKaQmKhj63SFir5pnCnEuJ6Q7j5VnPJVGl3g/exec";
@@ -1306,6 +1306,12 @@
     if (!localStorage.getItem("bls-heal-reset-1411")) {
       ["bls-sam-crashes", "bls-sam-threads", "bls-sam-lowmem"].forEach(function (k) { localStorage.removeItem(k); });
       localStorage.setItem("bls-heal-reset-1411", "1");
+    }
+    // 1.4.13 made the leaf finder need about 3x less memory: forget, once more, a switch-off
+    // or lighter mode set by restarts with the heavier version
+    if (!localStorage.getItem("bls-heal-reset-1413")) {
+      ["bls-sam-crashes", "bls-sam-threads", "bls-sam-lowmem"].forEach(function (k) { localStorage.removeItem(k); });
+      localStorage.setItem("bls-heal-reset-1413", "1");
     }
     finderCrashes = +localStorage.getItem("bls-sam-crashes") || 0;
     if (lastRestart && /^(finder|encoding|searching)$/.test(lastRestart.step)) {
@@ -3665,6 +3671,9 @@
   var APP_DOI = "";   // Zenodo DOI once the first release is archived, e.g. "10.5281/zenodo.1234567"
   var REPO_URL = "https://github.com/tapishpwr24/BLS_Image_Analyzer";
   var CHANGES = [
+    { v: "1.4.13", date: "29 Nov 2026", items: [
+      "The AI leaf finder needs about 3x less memory (about 0.6 GB instead of 1.5–1.9 GB at its peak) with exactly the same results. This was what made iPhones restart the app while it was finding a leaf",
+      "If the leaf finder was switched off or slowed down on your phone after such restarts, that is undone once"] },
     { v: "1.4.12", date: "29 Nov 2026", items: [
       "Zoom into photos: tap the leaf photo (rating screen, result and record details) to open it full screen. Pinch with two fingers to zoom up to 8×, drag to move, double-tap to zoom in or back out. Close or the back button returns",
       "The viewer only shows the photo, so a Study-mode rating stays blind"] },

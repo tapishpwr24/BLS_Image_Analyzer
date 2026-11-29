@@ -167,11 +167,11 @@ export function load(onProgress) {
     let single = false;
     try { single = localStorage.getItem("bls-sam-threads") === "1"; } catch (e) { /* ignore */ }
     const want = self.crossOriginIsolated && !single ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
-    const sizes = [8882165, 4903810];  // encoder, decoder (for a smooth progress bar)
+    const sizes = [8963722, 4903810];  // encoder, decoder (for a smooth progress bar)
     const done = [0, 0];
     const report = () => onProgress && onProgress((done[0] + done[1]) / (sizes[0] + sizes[1]));
     const [encBytes, decBytes] = await Promise.all([
-      fetchBytes(MODEL_DIR + "vision_encoder_quantized.onnx", (g) => { done[0] = g; report(); }, sizes[0]),
+      fetchBytes(MODEL_DIR + "vision_encoder_strips.onnx", (g) => { done[0] = g; report(); }, sizes[0]),
       fetchBytes(MODEL_DIR + "prompt_encoder_mask_decoder_quantized.onnx", (g) => { done[1] = g; report(); }, sizes[1])
     ]);
     worker = new Worker(new URL("sam-worker.js", BASE), { type: "module" });

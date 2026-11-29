@@ -26,7 +26,7 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # SlimSAM files: next to this package, or (inside the GitHub repo) the web app's copy
 _CANDIDATES = [os.path.join(_ROOT, "models", "slimsam"),
                os.path.join(os.path.dirname(_ROOT), "app", "models", "slimsam")]
-MODEL_DIR = next((d for d in _CANDIDATES if os.path.exists(os.path.join(d, "vision_encoder_quantized.onnx"))), _CANDIDATES[0])
+MODEL_DIR = next((d for d in _CANDIDATES if os.path.exists(os.path.join(d, "vision_encoder_strips.onnx"))), _CANDIDATES[0])
 
 _sessions = None
 
@@ -38,7 +38,7 @@ def _load():
         so = ort.SessionOptions()
         so.intra_op_num_threads = os.cpu_count() or 2   # SAM runs alone, one photo at a time
         so.enable_cpu_mem_arena = False   # encoder needs ~0.8 GB; free it after each photo
-        enc = ort.InferenceSession(os.path.join(MODEL_DIR, "vision_encoder_quantized.onnx"), so,
+        enc = ort.InferenceSession(os.path.join(MODEL_DIR, "vision_encoder_strips.onnx"), so,
                                    providers=["CPUExecutionProvider"])
         dec = ort.InferenceSession(os.path.join(MODEL_DIR, "prompt_encoder_mask_decoder_quantized.onnx"), so,
                                    providers=["CPUExecutionProvider"])
@@ -48,7 +48,7 @@ def _load():
 
 def available():
     return all(os.path.exists(os.path.join(MODEL_DIR, f)) for f in
-               ("vision_encoder_quantized.onnx", "prompt_encoder_mask_decoder_quantized.onnx"))
+               ("vision_encoder_strips.onnx", "prompt_encoder_mask_decoder_quantized.onnx"))
 
 
 def embed(rgb):
